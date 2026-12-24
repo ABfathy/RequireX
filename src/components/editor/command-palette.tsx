@@ -114,6 +114,9 @@ export function CommandPalette({
       setActiveIdx((i) => Math.max(i - 1, 0));
     }
     if (e.key === "Enter") {
+      // Without this, the Enter keypress lands on whatever the executed
+      // command focuses next (the share modal's Close button) and clicks it.
+      e.preventDefault();
       const cmd = filtered[activeIdx];
       if (cmd && !cmd.disabled) {
         cmd.onExecute?.();
