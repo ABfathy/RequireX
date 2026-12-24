@@ -1,5 +1,5 @@
-import { EditorShell } from "@/components/editor/editor-shell";
 import type { DocLineData } from "@/components/editor/doc-view";
+import { EditorShell } from "@/components/editor/editor-shell";
 import type { ProjectListItem } from "@/components/editor/project-sidebar";
 import type { SourceItem } from "@/components/editor/right-pane";
 
@@ -58,7 +58,8 @@ const DEMO_LINES: DocLineData[] = [
       {
         sourceId: "demo-src-1",
         ref: "S1",
-        quote: "The client wants a retail ordering app with something the store managers can actually use on their phones.",
+        quote:
+          "The client wants a retail ordering app with something the store managers can actually use on their phones.",
         sourceName: "Client WhatsApp summary",
       },
     ],
@@ -76,7 +77,8 @@ const DEMO_LINES: DocLineData[] = [
       {
         sourceId: "demo-src-4",
         ref: "S4",
-        quote: "The screenshot shows a spreadsheet with 12 columns being manually filled in across stores.",
+        quote:
+          "The screenshot shows a spreadsheet with 12 columns being manually filled in across stores.",
         sourceName: "Screenshot of current spreadsheet flow",
       },
     ],
@@ -96,7 +98,8 @@ const DEMO_LINES: DocLineData[] = [
       {
         sourceId: "demo-src-3",
         ref: "S3",
-        quote: "Right now it takes us almost an hour just to raise a single order — it shouldn't be that way.",
+        quote:
+          "Right now it takes us almost an hour just to raise a single order — it shouldn't be that way.",
         sourceName: "Voice note from client",
       },
     ],
@@ -114,7 +117,8 @@ const DEMO_LINES: DocLineData[] = [
       {
         sourceId: "demo-src-2",
         ref: "S2",
-        quote: "The admin panel must include real-time stock reporting across all locations.",
+        quote:
+          "The admin panel must include real-time stock reporting across all locations.",
         sourceName: "Retail requirements deck",
       },
     ],

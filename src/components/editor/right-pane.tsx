@@ -773,11 +773,20 @@ function RevisionsTab({
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [compareBaseId, setCompareBaseId] = useState<string | null>(null);
   const [compareError, setCompareError] = useState<string | null>(null);
-  const [expandedFeedbackId, setExpandedFeedbackId] = useState<string | null>(null);
-  const [reviewingSnapshotId, setReviewingSnapshotId] = useState<string | null>(null);
-  const [batchReviewedIds, setBatchReviewedIds] = useState<Set<string>>(new Set());
+  const [expandedFeedbackId, setExpandedFeedbackId] = useState<string | null>(
+    null,
+  );
+  const [reviewingSnapshotId, setReviewingSnapshotId] = useState<string | null>(
+    null,
+  );
+  const [batchReviewedIds, setBatchReviewedIds] = useState<Set<string>>(
+    new Set(),
+  );
 
-  async function handleBatchReview(snapshotFeedback: SnapshotSummary[], status: "ACCEPTED" | "DECLINED") {
+  async function handleBatchReview(
+    snapshotFeedback: SnapshotSummary[],
+    status: "ACCEPTED" | "DECLINED",
+  ) {
     if (!sessionId) return;
     const items = snapshotFeedback
       .filter((fb) => fb.feedbackItemId && fb.feedbackItemType)
@@ -795,7 +804,8 @@ function RevisionsTab({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ items }),
       });
-      if (snapshotId) setBatchReviewedIds((prev) => new Set([...prev, snapshotId]));
+      if (snapshotId)
+        setBatchReviewedIds((prev) => new Set([...prev, snapshotId]));
       onFeedbackReviewed?.();
     } finally {
       setReviewingSnapshotId(null);
@@ -930,9 +940,12 @@ function RevisionsTab({
           const allFeedbackReviewed =
             feedbackItems.length > 0 &&
             feedbackItems.every(
-              (fb) => fb.feedbackReviewStatus === "ACCEPTED" || fb.feedbackReviewStatus === "DECLINED",
+              (fb) =>
+                fb.feedbackReviewStatus === "ACCEPTED" ||
+                fb.feedbackReviewStatus === "DECLINED",
             );
-          const hideReviewButtons = allFeedbackReviewed || batchReviewedIds.has(snap.id ?? "");
+          const hideReviewButtons =
+            allFeedbackReviewed || batchReviewedIds.has(snap.id ?? "");
           return (
             <div key={snap.eventId ?? `rev-${idx}`}>
               <div
@@ -1031,14 +1044,17 @@ function RevisionsTab({
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          setExpandedFeedbackId(feedbackExpanded ? null : snap.eventId);
+                          setExpandedFeedbackId(
+                            feedbackExpanded ? null : snap.eventId,
+                          );
                         }}
                         className="flex items-center gap-1 text-[10px] font-medium transition-colors duration-[100ms] cursor-pointer hover:opacity-80 focus-visible:outline-none"
                         style={{ color: "var(--success)" }}
                       >
                         <Icons.MessageSquare size={10} aria-hidden="true" />
                         <span>
-                          {feedbackItems.length} feedback{feedbackExpanded ? " — hide" : " — view"}
+                          {feedbackItems.length} feedback
+                          {feedbackExpanded ? " — hide" : " — view"}
                         </span>
                       </button>
                       {sessionId && !hideReviewButtons && (
@@ -1046,9 +1062,16 @@ function RevisionsTab({
                           <button
                             type="button"
                             disabled={reviewingSnapshotId === snap.id}
-                            onClick={(e) => { e.stopPropagation(); void handleBatchReview(feedbackItems, "ACCEPTED"); }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleBatchReview(feedbackItems, "ACCEPTED");
+                            }}
                             className="text-[9px] font-medium px-1.5 py-0.5 rounded transition-colors disabled:opacity-50 cursor-pointer"
-                            style={{ background: "var(--success-subtle)", color: "var(--success)", border: "1px solid var(--success)33" }}
+                            style={{
+                              background: "var(--success-subtle)",
+                              color: "var(--success)",
+                              border: "1px solid var(--success)33",
+                            }}
                             title="Accept all feedback for this revision"
                           >
                             Accept all
@@ -1056,9 +1079,16 @@ function RevisionsTab({
                           <button
                             type="button"
                             disabled={reviewingSnapshotId === snap.id}
-                            onClick={(e) => { e.stopPropagation(); void handleBatchReview(feedbackItems, "DECLINED"); }}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleBatchReview(feedbackItems, "DECLINED");
+                            }}
                             className="text-[9px] font-medium px-1.5 py-0.5 rounded transition-colors disabled:opacity-50 cursor-pointer"
-                            style={{ background: "var(--danger-subtle)", color: "var(--danger)", border: "1px solid var(--danger)33" }}
+                            style={{
+                              background: "var(--danger-subtle)",
+                              color: "var(--danger)",
+                              border: "1px solid var(--danger)33",
+                            }}
                             title="Decline all feedback for this revision"
                           >
                             Decline all
@@ -1109,41 +1139,66 @@ function RevisionsTab({
                 <div className="ml-[22px] mb-3 flex flex-col gap-1.5">
                   {feedbackItems.slice(0, 5).map((fb) => {
                     const rs = fb.feedbackReviewStatus ?? "PENDING";
-                    const dotColor = rs === "ACCEPTED" ? "var(--success)" : rs === "DECLINED" ? "var(--danger)" : "var(--warning)";
-                    const bgColor = rs === "ACCEPTED"
-                      ? "color-mix(in srgb, var(--success) 5%, var(--surface-1))"
-                      : rs === "DECLINED"
-                        ? "color-mix(in srgb, var(--danger) 5%, var(--surface-1))"
-                        : "color-mix(in srgb, var(--warning) 5%, var(--surface-1))";
-                    const borderColor = rs === "ACCEPTED"
-                      ? "color-mix(in srgb, var(--success) 20%, transparent)"
-                      : rs === "DECLINED"
-                        ? "color-mix(in srgb, var(--danger) 20%, transparent)"
-                        : "color-mix(in srgb, var(--warning) 20%, transparent)";
+                    const dotColor =
+                      rs === "ACCEPTED"
+                        ? "var(--success)"
+                        : rs === "DECLINED"
+                          ? "var(--danger)"
+                          : "var(--warning)";
+                    const bgColor =
+                      rs === "ACCEPTED"
+                        ? "color-mix(in srgb, var(--success) 5%, var(--surface-1))"
+                        : rs === "DECLINED"
+                          ? "color-mix(in srgb, var(--danger) 5%, var(--surface-1))"
+                          : "color-mix(in srgb, var(--warning) 5%, var(--surface-1))";
+                    const borderColor =
+                      rs === "ACCEPTED"
+                        ? "color-mix(in srgb, var(--success) 20%, transparent)"
+                        : rs === "DECLINED"
+                          ? "color-mix(in srgb, var(--danger) 20%, transparent)"
+                          : "color-mix(in srgb, var(--warning) 20%, transparent)";
                     return (
                       <div
                         key={fb.eventId}
                         className="px-2 py-1.5 rounded-[5px] text-[11px] leading-snug border"
-                        style={{ background: bgColor, borderColor, color: "var(--fg-secondary)" }}
+                        style={{
+                          background: bgColor,
+                          borderColor,
+                          color: "var(--fg-secondary)",
+                        }}
                       >
                         <div className="flex items-center gap-1 mb-0.5">
                           <span
                             className="inline-block size-[6px] rounded-full shrink-0"
                             style={{ background: dotColor }}
                           />
-                          <span className="text-[9px] font-semibold uppercase tracking-[0.06em]" style={{ color: dotColor }}>
+                          <span
+                            className="text-[9px] font-semibold uppercase tracking-[0.06em]"
+                            style={{ color: dotColor }}
+                          >
                             {rs.charAt(0) + rs.slice(1).toLowerCase()}
                           </span>
-                          <span className="text-[9px] font-semibold uppercase tracking-[0.06em]" style={{ color: "var(--fg-muted)" }}>
-                            · {fb.type === "CLIENT_ANSWER_ADDED" ? "Answer" : "Comment"}
+                          <span
+                            className="text-[9px] font-semibold uppercase tracking-[0.06em]"
+                            style={{ color: "var(--fg-muted)" }}
+                          >
+                            ·{" "}
+                            {fb.type === "CLIENT_ANSWER_ADDED"
+                              ? "Answer"
+                              : "Comment"}
                           </span>
                           {fb.feedbackAuthor && (
-                            <span className="text-[9px]" style={{ color: "var(--fg-disabled)" }}>
+                            <span
+                              className="text-[9px]"
+                              style={{ color: "var(--fg-disabled)" }}
+                            >
                               · {fb.feedbackAuthor}
                             </span>
                           )}
                         </div>
-                        <span className="line-clamp-2">{fb.feedbackBody ?? fb.summary}</span>
+                        <span className="line-clamp-2">
+                          {fb.feedbackBody ?? fb.summary}
+                        </span>
                       </div>
                     );
                   })}
@@ -1160,19 +1215,21 @@ function RevisionsTab({
                       View all {feedbackItems.length} feedback items →
                     </button>
                   )}
-                  {feedbackItems.length <= 5 && snap.id && onOpenFeedbackTab && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onOpenFeedbackTab(snap.id!);
-                      }}
-                      className="text-[10px] font-medium text-left transition-colors duration-[100ms] cursor-pointer hover:opacity-80 focus-visible:outline-none"
-                      style={{ color: "var(--accent)" }}
-                    >
-                      Open feedback tab →
-                    </button>
-                  )}
+                  {feedbackItems.length <= 5 &&
+                    snap.id &&
+                    onOpenFeedbackTab && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenFeedbackTab(snap.id!);
+                        }}
+                        className="text-[10px] font-medium text-left transition-colors duration-[100ms] cursor-pointer hover:opacity-80 focus-visible:outline-none"
+                        style={{ color: "var(--accent)" }}
+                      >
+                        Open feedback tab →
+                      </button>
+                    )}
                 </div>
               )}
 

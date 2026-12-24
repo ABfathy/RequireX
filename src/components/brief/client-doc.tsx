@@ -165,7 +165,11 @@ function ClientDoc({
 
         {/* Sections */}
         {sections.map((section) => (
-          <div key={section} id={sectionId(section)} className="mb-1.5 scroll-mt-10">
+          <div
+            key={section}
+            id={sectionId(section)}
+            className="mb-1.5 scroll-mt-10"
+          >
             <div className="text-[10px] font-medium uppercase tracking-[0.09em] text-fg-4 py-5 pb-2 border-t border-border mt-2">
               {section}
             </div>

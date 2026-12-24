@@ -152,7 +152,9 @@ function RequirementCard({
       </div>
 
       {/* Body */}
-      <div className="text-[14px] text-fg-2 leading-[1.65] break-words">{req.body}</div>
+      <div className="text-[14px] text-fg-2 leading-[1.65] break-words">
+        {req.body}
+      </div>
 
       {/* Question block — manages its own answered/submitted state internally */}
       {hasQuestion && (
