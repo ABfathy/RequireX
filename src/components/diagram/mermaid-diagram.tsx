@@ -21,7 +21,7 @@ interface MermaidDiagramProps {
 let renderCounter = 0;
 
 /** Mermaid's errors are multi-line parser dumps; keep the useful part. */
-export function conciseMermaidError(error: unknown) {
+function conciseMermaidError(error: unknown) {
   const raw = error instanceof Error ? error.message : String(error);
   return raw
     .replace(/^Error:\s*/, "")

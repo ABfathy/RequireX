@@ -15,7 +15,7 @@ const sourceProcessingEventDataSchema = z.object({
   jobId: z.string().min(1).optional(),
 });
 
-export const processPdfSourceAsset = inngest.createFunction(
+const processPdfSourceAsset = inngest.createFunction(
   {
     id: "process-pdf-source-asset",
     name: "Process PDF source asset",
@@ -38,7 +38,7 @@ export const processPdfSourceAsset = inngest.createFunction(
   },
 );
 
-export const processAudioSourceAsset = inngest.createFunction(
+const processAudioSourceAsset = inngest.createFunction(
   {
     id: "process-audio-source-asset",
     name: "Process audio source asset",

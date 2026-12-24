@@ -2,7 +2,7 @@ import { auth, currentUser } from "@clerk/nextjs/server";
 
 import { isLocalAuth, LOCAL_USER } from "@/lib/auth/mode";
 
-export class InternalAuthorizationError extends Error {
+class InternalAuthorizationError extends Error {
   readonly status = 401;
   readonly code = "UNAUTHORIZED";
 
@@ -64,10 +64,4 @@ export async function requireInternalActor(): Promise<InternalActor> {
     name: user.fullName ?? null,
     imageUrl: user.imageUrl ?? null,
   };
-}
-
-export function isInternalAuthorizationError(
-  error: unknown,
-): error is InternalAuthorizationError {
-  return error instanceof InternalAuthorizationError;
 }

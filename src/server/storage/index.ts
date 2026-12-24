@@ -21,7 +21,7 @@ import { AppError } from "@/server/errors";
 
 export type StorageDriver = "uploadthing" | "local";
 
-export const LOCAL_FILE_ROUTE_PREFIX = "/api/files/";
+const LOCAL_FILE_ROUTE_PREFIX = "/api/files/";
 export const LOCAL_KEY_PREFIX = "local:";
 const MAX_DOWNLOAD_BYTES = 128 * 1024 * 1024;
 
@@ -89,11 +89,11 @@ export async function readLocalFile(key: string) {
   }
 }
 
-export function isLocalStorageKey(key: string | null | undefined) {
+function isLocalStorageKey(key: string | null | undefined) {
   return Boolean(key?.startsWith(LOCAL_KEY_PREFIX));
 }
 
-export function localKeyFromUrl(url: string) {
+function localKeyFromUrl(url: string) {
   if (!url.startsWith(LOCAL_FILE_ROUTE_PREFIX)) return null;
   return decodeURIComponent(url.slice(LOCAL_FILE_ROUTE_PREFIX.length));
 }

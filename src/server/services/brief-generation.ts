@@ -12,7 +12,7 @@ const SOURCE_PROCESSING_TIMEOUT_MS = 15 * 60 * 1_000;
 const delay = (ms: number) =>
   new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-export class BriefGenerationRequestError extends Error {
+class BriefGenerationRequestError extends Error {
   constructor(
     message: string,
     readonly status = 400,
@@ -27,10 +27,6 @@ type RequestBriefGenerationInput = {
   sessionId: string;
   requestedBy: string;
   runMode?: "sync" | "async-stream";
-};
-
-type RequestBriefRegenerationInput = RequestBriefGenerationInput & {
-  sourceSnapshotId: string;
 };
 
 function asMetadataObject(value: unknown): Record<string, unknown> {
@@ -231,52 +227,6 @@ export async function requestBriefGeneration({
       payload: {
         requestedBy,
         requestedAt,
-        runMode,
-      },
-    },
-  });
-
-  return job;
-}
-
-export async function requestBriefRegeneration({
-  sessionId,
-  sourceSnapshotId,
-  requestedBy,
-  runMode = "sync",
-}: RequestBriefRegenerationInput) {
-  const { prisma } = await import("@/lib/prisma");
-
-  const sourceSnapshot = await prisma.briefSnapshot.findFirst({
-    where: {
-      id: sourceSnapshotId,
-      sessionId,
-      documentType: "GENERATED_BRIEF",
-    },
-    select: {
-      id: true,
-    },
-  });
-
-  if (!sourceSnapshot) {
-    throw new BriefGenerationRequestError(
-      "Source brief snapshot was not found for this intake session.",
-      404,
-      "SOURCE_SNAPSHOT_NOT_FOUND",
-    );
-  }
-
-  const requestedAt = new Date().toISOString();
-  const job = await prisma.processingJob.create({
-    data: {
-      sessionId,
-      sourceSnapshotId,
-      type: "REGENERATION",
-      status: "QUEUED",
-      payload: {
-        requestedBy,
-        requestedAt,
-        sourceSnapshotId,
         runMode,
       },
     },

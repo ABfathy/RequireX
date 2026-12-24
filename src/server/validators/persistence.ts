@@ -6,20 +6,6 @@ type SnapshotTargetInput = {
   questionSnapshotId?: string | null;
 };
 
-export function assertExclusiveEvidenceTarget(input: {
-  claimId?: string | null;
-  questionId?: string | null;
-}) {
-  const targetCount =
-    Number(Boolean(input.claimId)) + Number(Boolean(input.questionId));
-
-  if (targetCount !== 1) {
-    throw new Error(
-      "EvidenceRef must target exactly one snapshot item: either claimId or questionId.",
-    );
-  }
-}
-
 export function assertCommentSnapshotConsistency(input: SnapshotTargetInput) {
   if (input.claimId && input.claimSnapshotId !== input.snapshotId) {
     throw new Error(
