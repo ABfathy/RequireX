@@ -10,6 +10,9 @@
  * If the provider rejects response_format, the call is retried once in
  * "prompt" mode. The schema is always also described in the system prompt,
  * and callers validate the output with Zod regardless.
+ *
+ * On OpenRouter, reasoning is turned off unless AI_REASONING=on. Models that
+ * require it reject that, and the call is retried with reasoning left on.
  */
 
 import { type AIErrorKind, AIProviderError } from "@/server/errors";
@@ -205,6 +208,14 @@ function isResponseFormatRejection(status: number, message: string) {
   );
 }
 
+/** e.g. "Reasoning is mandatory for this endpoint and cannot be disabled." */
+function isReasoningRejection(status: number, message: string) {
+  return (
+    status === 400 &&
+    /\breasoning\b.*\b(mandatory|required|disabled?)\b/i.test(message)
+  );
+}
+
 async function readErrorMessage(response: Response) {
   const text = await response.text().catch(() => "");
   try {
@@ -228,7 +239,12 @@ export class OpenAICompatibleProvider implements AIProvider {
     return this.config.models[task];
   }
 
-  private body(request: StructuredRequest, mode: JsonMode, stream: boolean) {
+  private body(
+    request: StructuredRequest,
+    mode: JsonMode,
+    stream: boolean,
+    disableReasoning: boolean,
+  ) {
     const body: Record<string, unknown> = {
       model: this.modelFor(request.task),
       messages: toChatMessages(
@@ -240,6 +256,7 @@ export class OpenAICompatibleProvider implements AIProvider {
       stream,
     };
     if (stream) body.stream_options = { include_usage: true };
+    if (disableReasoning) body.reasoning = { enabled: false };
     if (mode === "schema") {
       body.response_format = {
         type: "json_schema",
@@ -288,12 +305,19 @@ export class OpenAICompatibleProvider implements AIProvider {
     }
   }
 
-  /** POST with automatic fallback to prompt-only JSON when rejected. */
+  /** POST, relaxing whichever optional setting the model rejects. */
   private async request(request: StructuredRequest, stream: boolean) {
     let mode = this.config.jsonMode;
-    let response = await this.post(this.body(request, mode, stream));
+    // `reasoning` is an OpenRouter parameter; other servers may reject it.
+    let disableReasoning = this.name === "openrouter" && !this.config.reasoning;
 
-    if (!response.ok) {
+    // Each retry drops one setting, so this makes at most three requests.
+    while (true) {
+      const response = await this.post(
+        this.body(request, mode, stream, disableReasoning),
+      );
+      if (response.ok) return response;
+
       const message = await readErrorMessage(response);
       if (
         mode !== "prompt" &&
@@ -306,20 +330,21 @@ export class OpenAICompatibleProvider implements AIProvider {
           model: this.modelFor(request.task),
         });
         mode = "prompt";
-        response = await this.post(this.body(request, mode, stream));
-        if (!response.ok) {
-          throw classify(
-            this.name,
-            response.status,
-            await readErrorMessage(response),
-          );
-        }
+      } else if (
+        disableReasoning &&
+        isReasoningRejection(response.status, message)
+      ) {
+        console.warn({
+          scope: "ai.openai-compatible",
+          message:
+            "Model can't disable reasoning; retrying with it on. Pick a model with optional reasoning for faster responses.",
+          model: this.modelFor(request.task),
+        });
+        disableReasoning = false;
       } else {
         throw classify(this.name, response.status, message);
       }
     }
-
-    return response;
   }
 
   async generate(request: StructuredRequest): Promise<AIResponse> {

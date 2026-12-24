@@ -108,6 +108,9 @@ one.
   shortly" message.
 - RequireX asks for JSON Schema output. If a model rejects `response_format`, it
   retries with plain JSON instructions. `AI_JSON_MODE` pins one mode.
+- Model reasoning is off because it can take longer than the answer itself. Set
+  `AI_REASONING=on` to trade speed for more deliberate output. This applies to
+  OpenRouter and Gemini 2.5 Flash. Models that require reasoning still use it.
 - Audio sources need a model that accepts audio, and image sources need a vision
   model. Gemini handles both. On OpenRouter, set `AI_TRANSCRIPTION_MODEL` to a
   multimodal model.

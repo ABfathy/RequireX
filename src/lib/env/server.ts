@@ -46,6 +46,7 @@ const serverEnvSchema = z.object({
   AI_TRANSCRIPTION_MODEL: optionalString,
   AI_DIAGRAM_MODEL: optionalString,
   AI_JSON_MODE: optionalEnum(["schema", "object", "prompt"]),
+  AI_REASONING: optionalEnum(["off", "on"]),
   AI_TIMEOUT_MS: z.coerce.number().int().positive().optional(),
   AI_BASE_URL: optionalString,
   AI_API_KEY: optionalString,

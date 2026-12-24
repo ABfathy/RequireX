@@ -202,8 +202,13 @@ export class GoogleProvider implements AIProvider {
   }
 
   private params(request: StructuredRequest) {
+    const model = this.modelFor(request.task);
+    // Only the 2.5 Flash models support a zero budget; 2.5 Pro and Gemini 3
+    // can fail with a 400.
+    const disableThinking =
+      !this.config.reasoning && model.startsWith("gemini-2.5-flash");
     return {
-      model: this.modelFor(request.task),
+      model,
       contents: toContents(request.messages),
       config: {
         systemInstruction: request.system,
@@ -211,6 +216,7 @@ export class GoogleProvider implements AIProvider {
         maxOutputTokens: request.maxOutputTokens,
         responseMimeType: "application/json",
         responseJsonSchema: request.schema,
+        ...(disableThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
       },
     };
   }

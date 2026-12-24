@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ServerEnv } from "@/lib/env/server";
-import { inferProvider, resolveAIConfig } from "@/server/ai/config";
+import {
+  type AIConfig,
+  inferProvider,
+  resolveAIConfig,
+} from "@/server/ai/config";
+import { GoogleProvider } from "@/server/ai/providers/google";
 import {
   OpenAICompatibleProvider,
   toStandardJsonSchema,
@@ -93,7 +98,10 @@ const request: StructuredRequest = {
   maxOutputTokens: 100,
 };
 
-function provider(jsonMode: "schema" | "object" | "prompt" = "schema") {
+function provider(
+  jsonMode: "schema" | "object" | "prompt" = "schema",
+  overrides: Partial<AIConfig> = {},
+) {
   return new OpenAICompatibleProvider({
     provider: "openrouter",
     models: {
@@ -105,8 +113,10 @@ function provider(jsonMode: "schema" | "object" | "prompt" = "schema") {
     },
     timeoutMs: 5_000,
     jsonMode,
+    reasoning: false,
     apiKey: "sk-test",
     baseUrl: "https://openrouter.test/api/v1",
+    ...overrides,
   });
 }
 
@@ -175,6 +185,97 @@ describe("OpenAICompatibleProvider", () => {
     const retryBody = JSON.parse(fetchMock.mock.calls[1]![1].body);
     expect(retryBody.response_format).toBeUndefined();
     expect(retryBody.messages[0].content).toContain("JSON Schema");
+  });
+
+  it("turns reasoning off on OpenRouter only, unless enabled", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () =>
+      jsonResponse({
+        choices: [{ message: { content: "{}" }, finish_reason: "stop" }],
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await provider().generate(request);
+    await provider("schema", { reasoning: true }).generate(request);
+    await provider("schema", { provider: "openai-compatible" }).generate(
+      request,
+    );
+
+    const sent = fetchMock.mock.calls.map(
+      (call) => JSON.parse(call[1].body).reasoning,
+    );
+    expect(sent).toEqual([{ enabled: false }, undefined, undefined]);
+  });
+
+  it("retries with reasoning on when the model requires it", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse(
+          {
+            error: {
+              message:
+                "Reasoning is mandatory for this endpoint and cannot be disabled.",
+            },
+          },
+          400,
+        ),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          choices: [{ message: { content: "{}" }, finish_reason: "stop" }],
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(provider().generate(request)).resolves.toMatchObject({
+      text: "{}",
+    });
+
+    const retryBody = JSON.parse(fetchMock.mock.calls[1]![1].body);
+    expect(retryBody.reasoning).toBeUndefined();
+    expect(retryBody.response_format.type).toBe("json_schema");
+  });
+
+  it("drops both options when the model rejects each in turn", async () => {
+    const reject = (message: string) =>
+      jsonResponse({ error: { message } }, 400);
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(reject("response_format is not supported"))
+      .mockResolvedValueOnce(
+        reject("Reasoning is mandatory for this endpoint."),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          choices: [{ message: { content: "{}" }, finish_reason: "stop" }],
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await provider().generate(request);
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    const lastBody = JSON.parse(fetchMock.mock.calls[2]![1].body);
+    expect(lastBody.response_format).toBeUndefined();
+    expect(lastBody.reasoning).toBeUndefined();
+  });
+
+  it("does not retry an unrelated 400 that mentions reasoning", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockImplementation(async () =>
+        jsonResponse(
+          { error: { message: "Invalid model ID: example/reasoning-typo" } },
+          400,
+        ),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(provider().generate(request)).rejects.toThrow(
+      /Invalid model ID/,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -281,4 +382,43 @@ describe("OpenAICompatibleProvider", () => {
     const gen = provider().stream(request);
     await expect(gen.next()).rejects.toMatchObject({ kind: "rate_limit" });
   });
+});
+
+describe("GoogleProvider", () => {
+  it.each([
+    ["gemini-2.5-flash", false, { thinkingBudget: 0 }],
+    ["gemini-2.5-flash", true, undefined],
+    ["gemini-2.5-pro", false, undefined],
+  ])(
+    "%s with reasoning=%s sends thinking config %o",
+    async (model, reasoning, expected) => {
+      const google = new GoogleProvider({
+        provider: "gemini",
+        models: {
+          brief: model,
+          revision: model,
+          finalized: model,
+          transcription: model,
+          diagram: model,
+        },
+        timeoutMs: 5_000,
+        jsonMode: "schema",
+        reasoning,
+        apiKey: "test",
+      });
+      const fetchMock = vi.fn().mockResolvedValue(
+        jsonResponse({
+          candidates: [
+            { content: { parts: [{ text: "{}" }] }, finishReason: "STOP" },
+          ],
+        }),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+
+      await google.generate(request);
+
+      const body = JSON.parse(fetchMock.mock.calls[0]![1].body);
+      expect(body.generationConfig.thinkingConfig).toEqual(expected);
+    },
+  );
 });
