@@ -1,18 +1,18 @@
 import { NextResponse } from "next/server";
 
 import { prisma } from "@/lib/prisma";
-import {
-  isInternalAuthorizationError,
-  requireInternalAuth,
-} from "@/server/auth/internal";
+import { requireSessionAccess } from "@/server/auth/access";
+import { requireInternalAuth } from "@/server/auth/internal";
+import { apiRoute } from "@/server/http/route";
 
-export async function GET(
-  _request: Request,
-  { params }: { params: Promise<{ sessionId: string }> },
-) {
-  try {
-    await requireInternalAuth();
+type Ctx = { params: Promise<{ sessionId: string }> };
+
+export const GET = apiRoute<Ctx>(
+  "api.sessions.revisions.get",
+  async (_request, { params }) => {
+    const auth = await requireInternalAuth();
     const { sessionId } = await params;
+    await requireSessionAccess(sessionId, auth.clerkUserId);
 
     const [events, pendingComments, pendingAnswers] = await Promise.all([
       prisma.revisionEvent.findMany({
@@ -55,8 +55,7 @@ export async function GET(
       }),
     ]);
 
-    const pendingFeedbackCount =
-      pendingComments.length + pendingAnswers.length;
+    const pendingFeedbackCount = pendingComments.length + pendingAnswers.length;
     const latestPendingFeedbackSnapshotId = (() => {
       let latest: { id: string; at: Date } | null = null;
       for (const row of [...pendingComments, ...pendingAnswers]) {
@@ -93,13 +92,23 @@ export async function GET(
       commentIds.length > 0
         ? prisma.briefComment.findMany({
             where: { id: { in: commentIds } },
-            select: { id: true, body: true, authorName: true, reviewStatus: true },
+            select: {
+              id: true,
+              body: true,
+              authorName: true,
+              reviewStatus: true,
+            },
           })
         : [],
       answerIds.length > 0
         ? prisma.followUpAnswer.findMany({
             where: { id: { in: answerIds } },
-            select: { id: true, body: true, authorName: true, reviewStatus: true },
+            select: {
+              id: true,
+              body: true,
+              authorName: true,
+              reviewStatus: true,
+            },
           })
         : [],
     ]);
@@ -171,17 +180,6 @@ export async function GET(
         latestSnapshotId: latestPendingFeedbackSnapshotId,
       },
     });
-  } catch (error) {
-    if (isInternalAuthorizationError(error)) {
-      return NextResponse.json(
-        { error: error.code, message: error.message },
-        { status: error.status },
-      );
-    }
-    console.error({ scope: "api.sessions.revisions", error });
-    return NextResponse.json(
-      { error: "FETCH_FAILED", message: "Failed to fetch revisions." },
-      { status: 500 },
-    );
-  }
-}
+  },
+  { fallbackMessage: "Failed to load revision history." },
+);

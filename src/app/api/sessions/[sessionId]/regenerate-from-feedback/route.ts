@@ -1,24 +1,23 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { prisma } from "@/lib/prisma";
-import {
-  isInternalAuthorizationError,
-  requireInternalAuth,
-} from "@/server/auth/internal";
-import { BriefPipelineError, runBriefRevision } from "@/server/services/brief-revision";
-import {
-  FinalizedDocumentGenerationError,
-  reviseFinalizedDocumentFromFeedback,
-} from "@/server/services/finalized-documents";
+import { requireSessionAccess } from "@/server/auth/access";
+import { requireInternalAuth } from "@/server/auth/internal";
+import { NotFoundError } from "@/server/errors";
+import { apiRoute, readJson } from "@/server/http/route";
+import { runBriefRevision } from "@/server/services/brief-revision";
+import { reviseFinalizedDocumentFromFeedback } from "@/server/services/finalized-documents";
 
-type RouteContext = { params: Promise<{ sessionId: string }> };
+type Ctx = { params: Promise<{ sessionId: string }> };
 
 const InputSchema = z.object({
   snapshotId: z.string().uuid(),
 });
 
-async function buildAcceptedFeedbackMessage(snapshotId: string): Promise<string> {
+async function buildAcceptedFeedbackMessage(
+  snapshotId: string,
+): Promise<string> {
   const [answers, comments] = await Promise.all([
     prisma.followUpAnswer.findMany({
       where: { snapshotId, reviewStatus: "ACCEPTED" },
@@ -66,76 +65,38 @@ async function buildAcceptedFeedbackMessage(snapshotId: string): Promise<string>
   return lines.join("\n");
 }
 
-export async function POST(req: NextRequest, { params }: RouteContext) {
-  try {
+export const POST = apiRoute<Ctx>(
+  "api.sessions.regenerate-from-feedback.post",
+  async (request, { params }) => {
     const auth = await requireInternalAuth();
     const { sessionId } = await params;
-
-    const body = await req.json();
-    const parsed = InputSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: "Invalid request", issues: parsed.error.issues },
-        { status: 400 },
-      );
-    }
+    await requireSessionAccess(sessionId, auth.clerkUserId);
+    const { snapshotId } = await readJson(request, InputSchema);
 
     const snapshot = await prisma.briefSnapshot.findFirst({
-      where: { id: parsed.data.snapshotId, session: { id: sessionId } },
+      where: { id: snapshotId, session: { id: sessionId } },
       select: { id: true, documentType: true },
     });
+    if (!snapshot) throw new NotFoundError("Snapshot", "SNAPSHOT_NOT_FOUND");
 
-    if (!snapshot) {
-      return NextResponse.json({ error: "Snapshot not found" }, { status: 404 });
-    }
-
-    const userMessage = await buildAcceptedFeedbackMessage(parsed.data.snapshotId);
+    const userMessage = await buildAcceptedFeedbackMessage(snapshotId);
 
     const newSnapshot =
       snapshot.documentType === "FINALIZED_DOCUMENT"
         ? await reviseFinalizedDocumentFromFeedback({
             sessionId,
-            snapshotId: parsed.data.snapshotId,
+            snapshotId,
             userMessage,
             requestedBy: auth.clerkUserId,
           })
         : await runBriefRevision({
             sessionId,
-            snapshotId: parsed.data.snapshotId,
+            snapshotId,
             userMessage,
             requestedBy: auth.clerkUserId,
           });
 
     return NextResponse.json({ ok: true, snapshotId: newSnapshot.snapshotId });
-  } catch (error) {
-    if (isInternalAuthorizationError(error)) {
-      return NextResponse.json(
-        { error: error.code, message: error.message },
-        { status: error.status },
-      );
-    }
-    if (error instanceof BriefPipelineError) {
-      const isRateLimit = error.message.includes("429") || error.message.includes("RESOURCE_EXHAUSTED");
-      return NextResponse.json(
-        {
-          error: "REGEN_FAILED",
-          message: isRateLimit
-            ? "AI service is rate-limited. Wait a minute and try again."
-            : `Regeneration failed: ${error.message.slice(0, 200)}`,
-        },
-        { status: 503 },
-      );
-    }
-    if (error instanceof FinalizedDocumentGenerationError) {
-      return NextResponse.json(
-        {
-          error: error.code,
-          message: error.message,
-        },
-        { status: error.status },
-      );
-    }
-    console.error({ scope: "api.sessions.regenerate-from-feedback.post", error });
-    return NextResponse.json({ error: "REGEN_FAILED", message: "Regeneration failed. Please try again." }, { status: 500 });
-  }
-}
+  },
+  { fallbackMessage: "Regeneration failed. Please try again." },
+);

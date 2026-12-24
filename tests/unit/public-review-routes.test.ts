@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => {
   class HoistedPublicRateLimitError extends Error {
     readonly status = 429;
+    readonly code = "RATE_LIMITED";
 
     constructor(readonly retryAfterSeconds: number) {
       super("Too many public review requests.");
@@ -11,7 +12,11 @@ const mocks = vi.hoisted(() => {
     }
   }
 
+  // Mirror the real classes' AppError shape (status + code).
   class HoistedPublicShareLinkNotFoundError extends Error {
+    readonly status = 404;
+    readonly code = "SHARE_LINK_NOT_FOUND";
+
     constructor() {
       super("Public brief link not found.");
       this.name = "PublicShareLinkNotFoundError";
@@ -19,6 +24,9 @@ const mocks = vi.hoisted(() => {
   }
 
   class HoistedPublicReviewReadOnlyError extends Error {
+    readonly status = 409;
+    readonly code = "BRIEF_READ_ONLY";
+
     constructor(
       message = "Snapshot is read-only for public review: CONFIRMED",
     ) {
@@ -28,6 +36,9 @@ const mocks = vi.hoisted(() => {
   }
 
   class HoistedPublicReviewValidationError extends Error {
+    readonly status = 400;
+    readonly code = "INVALID_REQUEST";
+
     constructor(message = "Invalid public review request.") {
       super(message);
       this.name = "PublicReviewValidationError";
@@ -176,7 +187,10 @@ describe("public comment route", () => {
     );
 
     expect(response.status).toBe(400);
-    await expect(readJson(response)).resolves.toEqual({ error: "Bad target." });
+    await expect(readJson(response)).resolves.toMatchObject({
+      error: "INVALID_REQUEST",
+      message: "Bad target.",
+    });
   });
 });
 

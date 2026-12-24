@@ -1,6 +1,8 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { AIProviderError, NotFoundError } from "@/server/errors";
+
 const mocks = vi.hoisted(() => {
   class HoistedDiagramGenerationError extends Error {
     readonly name = "DiagramGenerationError";
@@ -20,9 +22,20 @@ const mocks = vi.hoisted(() => {
     ) {
       super(message);
     }
+
+    get status() {
+      return this.code === "INVALID_MERMAID_RENDER" ? 422 : 502;
+    }
+
+    get publicCode() {
+      return this.code === "INVALID_MERMAID_RENDER"
+        ? "DIAGRAM_MERMAID_RENDER_FAILED"
+        : "DIAGRAM_FAILED";
+    }
   }
 
   return {
+    requireSessionAccess: vi.fn(),
     requireInternalAuth: vi.fn(),
     isInternalAuthorizationError: vi.fn(() => false),
     intakeSessionFindUnique: vi.fn(),
@@ -36,6 +49,10 @@ const mocks = vi.hoisted(() => {
 vi.mock("@/server/auth/internal", () => ({
   requireInternalAuth: mocks.requireInternalAuth,
   isInternalAuthorizationError: mocks.isInternalAuthorizationError,
+}));
+
+vi.mock("@/server/auth/access", () => ({
+  requireSessionAccess: mocks.requireSessionAccess,
 }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -58,10 +75,7 @@ vi.mock("@/server/services/diagram-generation", () => ({
     error instanceof mocks.DiagramGenerationError,
 }));
 
-import {
-  GET,
-  POST,
-} from "@/app/api/sessions/[sessionId]/diagrams/route";
+import { GET, POST } from "@/app/api/sessions/[sessionId]/diagrams/route";
 
 function buildRequest(body: unknown) {
   return new NextRequest("http://localhost/api/test", {
@@ -78,6 +92,10 @@ describe("diagrams route", () => {
       clerkUserId: "user_123",
     });
     mocks.intakeSessionFindUnique.mockResolvedValue({ id: "session_1" });
+    mocks.requireSessionAccess.mockResolvedValue({
+      id: "550e8400-e29b-41d4-a716-446655440001",
+      projectId: "project_1",
+    });
     mocks.briefSnapshotFindUnique.mockResolvedValue({
       id: "snapshot_1",
       sessionId: "550e8400-e29b-41d4-a716-446655440001",
@@ -110,20 +128,76 @@ describe("diagrams route", () => {
       sessionId: "different-session",
     });
 
-    const response = await POST(buildRequest({
-      snapshotId: "550e8400-e29b-41d4-a716-446655440000",
-      diagramType: "FLOWCHART",
-    }), {
-      params: Promise.resolve({
-        sessionId: "550e8400-e29b-41d4-a716-446655440001",
+    const response = await POST(
+      buildRequest({
+        snapshotId: "550e8400-e29b-41d4-a716-446655440000",
+        diagramType: "FLOWCHART",
       }),
-    });
+      {
+        params: Promise.resolve({
+          sessionId: "550e8400-e29b-41d4-a716-446655440001",
+        }),
+      },
+    );
 
     expect(response.status).toBe(404);
-    await expect(response.json()).resolves.toEqual({
+    await expect(response.json()).resolves.toMatchObject({
       error: "SNAPSHOT_NOT_FOUND",
       message: "Snapshot not found.",
     });
+  });
+
+  it("returns 404 for a session the caller does not own", async () => {
+    mocks.requireSessionAccess.mockRejectedValueOnce(
+      new NotFoundError("Session", "SESSION_NOT_FOUND"),
+    );
+
+    const response = await POST(
+      buildRequest({
+        snapshotId: "550e8400-e29b-41d4-a716-446655440000",
+        diagramType: "FLOWCHART",
+      }),
+      {
+        params: Promise.resolve({
+          sessionId: "550e8400-e29b-41d4-a716-446655440001",
+        }),
+      },
+    );
+
+    expect(response.status).toBe(404);
+    expect(mocks.generateDiagram).not.toHaveBeenCalled();
+    await expect(response.json()).resolves.toMatchObject({
+      error: "SESSION_NOT_FOUND",
+    });
+  });
+
+  it("maps AI provider rate limits to a friendly 429 without leaking provider text", async () => {
+    mocks.generateDiagram.mockRejectedValueOnce(
+      new AIProviderError(
+        "rate_limit",
+        "openrouter",
+        "429 upstream: free-models-per-min exceeded for key sk-or-secret",
+      ),
+    );
+
+    const response = await POST(
+      buildRequest({
+        snapshotId: "550e8400-e29b-41d4-a716-446655440000",
+        diagramType: "FLOWCHART",
+      }),
+      {
+        params: Promise.resolve({
+          sessionId: "550e8400-e29b-41d4-a716-446655440001",
+        }),
+      },
+    );
+
+    expect(response.status).toBe(429);
+    const body = (await response.json()) as Record<string, string>;
+    expect(body.error).toBe("AI_RATE_LIMITED");
+    expect(body.message).toMatch(/rate-limiting/i);
+    expect(body.message).not.toMatch(/sk-or|free-models/);
+    expect(body.requestId).toEqual(expect.any(String));
   });
 
   it("maps diagram validation failures to stable API errors", async () => {
@@ -135,17 +209,20 @@ describe("diagrams route", () => {
       ),
     );
 
-    const response = await POST(buildRequest({
-      snapshotId: "550e8400-e29b-41d4-a716-446655440000",
-      diagramType: "FLOWCHART",
-    }), {
-      params: Promise.resolve({
-        sessionId: "550e8400-e29b-41d4-a716-446655440001",
+    const response = await POST(
+      buildRequest({
+        snapshotId: "550e8400-e29b-41d4-a716-446655440000",
+        diagramType: "FLOWCHART",
       }),
-    });
+      {
+        params: Promise.resolve({
+          sessionId: "550e8400-e29b-41d4-a716-446655440001",
+        }),
+      },
+    );
 
     expect(response.status).toBe(422);
-    await expect(response.json()).resolves.toEqual({
+    await expect(response.json()).resolves.toMatchObject({
       error: "DIAGRAM_MERMAID_RENDER_FAILED",
       message:
         "The generated Mermaid diagram could not be rendered. Please try again.",
@@ -153,15 +230,18 @@ describe("diagrams route", () => {
   });
 
   it("keeps the success payload shape unchanged", async () => {
-    const response = await POST(buildRequest({
-      snapshotId: "550e8400-e29b-41d4-a716-446655440000",
-      diagramType: "FLOWCHART",
-      userContext: "Show auth and upload flow",
-    }), {
-      params: Promise.resolve({
-        sessionId: "550e8400-e29b-41d4-a716-446655440001",
+    const response = await POST(
+      buildRequest({
+        snapshotId: "550e8400-e29b-41d4-a716-446655440000",
+        diagramType: "FLOWCHART",
+        userContext: "Show auth and upload flow",
       }),
-    });
+      {
+        params: Promise.resolve({
+          sessionId: "550e8400-e29b-41d4-a716-446655440001",
+        }),
+      },
+    );
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({

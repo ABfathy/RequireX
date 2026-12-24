@@ -3,21 +3,54 @@
 ## Route Surfaces
 
 - `/`: landing page
-- `/app`: internal editor workspace behind Clerk auth
-- `/brief/[shareToken]`: public client review surface, currently mock-data driven
-- `/sign-in`, `/sign-up`: Clerk auth routes
+- `/app`: internal editor workspace (Clerk auth, or the built-in local user when `NEXT_PUBLIC_AUTH_MODE=local`)
+- `/brief/[shareToken]`: public client review surface
+- `/sign-in`, `/sign-up`: Clerk auth routes (redirect to `/app` in local mode)
+- `/api/health`: database / AI / auth / storage status (used by the Docker healthcheck)
 - `/api/projects`: bundled internal project/session/source bootstrap payload
 - `/api/sessions/[sessionId]/assets`: list assets and create pasted-text assets
+- `/api/sessions/[sessionId]/uploads`: multipart uploads when `STORAGE_DRIVER=local`
+- `/api/files/[key]`: serves locally stored files (ownership-checked)
 - `/api/assets/[assetId]`: rename or delete an asset
-- `/api/uploadthing`: UploadThing handler
-- `/api/generate`: request brief generation
-- `/api/regenerate`: legacy regeneration endpoint, currently returns `410`
+- `/api/uploadthing`: UploadThing handler (when `UPLOADTHING_TOKEN` is set)
+- `/api/generate`: request brief generation (SSE stream)
+- `/api/revise`: AI chat revision (SSE stream)
+- `/api/sessions/[sessionId]/diagrams[/:diagramId[/repair]]`: generate, edit, delete, and AI-repair Mermaid diagrams
 - `/api/public/briefs/[shareToken]/*`: public comment, answer, and confirm mutations
 - `/api/inngest`: Inngest endpoint
 
+## Error Handling
+
+Every internal API route is wrapped in `apiRoute()` (`src/server/http/route.ts`).
+Errors are mapped by `toPublicError()` (`src/server/errors.ts`) to
+
+```json
+{
+  "error": "SESSION_NOT_FOUND",
+  "message": "Session not found.",
+  "requestId": "a1b2c3d4e5f6"
+}
+```
+
+`AppError` subclasses carry a status and a user-safe message; 5xx messages are
+hidden unless explicitly marked `expose`. AI failures are `AIProviderError`s
+classified as config / auth / rate_limit / quota / timeout / bad_output / …,
+so users get an actionable message and provider details stay in server logs
+(tagged with the same `requestId`). SSE routes emit the same shape as
+`{ "type": "error", "code", "message" }` events. Ownership checks live in
+`src/server/auth/access.ts` and return 404 for resources owned by other users.
+
+## AI Providers
+
+`src/server/ai/` exposes one `AIProvider` interface with two implementations:
+Google (`@google/genai`, API key or Vertex AI) and OpenAI-compatible (OpenRouter,
+Ollama, LM Studio, vLLM, …). The provider is inferred from env (see
+`env.example`). Structured output uses JSON Schema when the model supports it
+and falls back to prompt-only JSON automatically.
+
 ## Internal Workspace Flow
 
-1. `requireInternalAuth()` resolves the Clerk user.
+1. `requireInternalAuth()` resolves the Clerk user (or the local user).
 2. `ensureWorkspaceForUser()` upserts a per-user workspace.
 3. `/app/page.tsx` lists that user's active projects.
 4. The selected project's earliest `IntakeSession` is loaded.

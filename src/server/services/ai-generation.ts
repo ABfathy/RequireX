@@ -1,54 +1,39 @@
-import { writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+/**
+ * Structured AI generation for briefs, revisions, finalized documents and
+ * audio transcription. Provider-agnostic: requests go through
+ * {@link getAIProvider} (Gemini API key, Vertex, OpenRouter, or any
+ * OpenAI-compatible server — see src/server/ai).
+ */
 
-import {
-  FinishReason,
-  GoogleGenAI,
-  type GenerateContentResponse,
-  Type,
-} from "@google/genai";
+import { Type } from "@google/genai";
 import { z } from "zod";
 
-import { serverEnv } from "@/lib/env/server";
 import {
+  type AIPart,
+  type AIResponse,
+  type FinishInfo,
+  getAIProvider,
+  type StructuredRequest,
+} from "@/server/ai";
+import { AIProviderError, AppError } from "@/server/errors";
+import { readFileFromUrl } from "@/server/storage";
+import {
+  type BriefOutput,
   BriefOutputSchema,
   FinalizedDocumentOutputSchema,
-  type BriefOutput,
 } from "@/server/validators/brief-output";
 
-export const MODEL = "gemini-2.5-flash";
 export const STRUCTURED_OUTPUT_MAX_TOKENS = 16_384;
-const TEMP_CREDENTIALS_PATH = join(
-  tmpdir(),
-  "requirex-google-service-account.json",
-);
 
-let cachedClient: GoogleGenAI | null = null;
-let cachedCredentialsPath: string | null = null;
-
-function logGoogleGenAI(
+function logAI(
   level: "info" | "warn" | "error",
   message: string,
   details: Record<string, unknown>,
 ) {
-  const payload = {
-    scope: "google-genai",
-    message,
-    ...details,
-  };
-
-  if (level === "error") {
-    console.error(payload);
-    return;
-  }
-
-  if (level === "warn") {
-    console.warn(payload);
-    return;
-  }
-
-  console.info(payload);
+  const payload = { scope: "ai-generation", message, ...details };
+  if (level === "error") console.error(payload);
+  else if (level === "warn") console.warn(payload);
+  else console.info(payload);
 }
 
 export type SourceBundleAsset = {
@@ -374,111 +359,6 @@ Rules:
   - userFlows: 16
 - Output JSON only.`;
 
-export class GoogleGenAIConfigError extends Error {
-  readonly code = "VERTEX_CONFIG_MISSING";
-
-  constructor(message: string) {
-    super(message);
-    this.name = "GoogleGenAIConfigError";
-  }
-}
-
-function ensureGoogleCredentials() {
-  if (
-    serverEnv.NODE_ENV !== "production" &&
-    serverEnv.GOOGLE_APPLICATION_CREDENTIALS
-  ) {
-    cachedCredentialsPath = serverEnv.GOOGLE_APPLICATION_CREDENTIALS;
-    process.env.GOOGLE_APPLICATION_CREDENTIALS =
-      serverEnv.GOOGLE_APPLICATION_CREDENTIALS;
-    return serverEnv.GOOGLE_APPLICATION_CREDENTIALS;
-  }
-
-  if (cachedCredentialsPath) {
-    process.env.GOOGLE_APPLICATION_CREDENTIALS = cachedCredentialsPath;
-    return cachedCredentialsPath;
-  }
-
-  if (serverEnv.GOOGLE_SERVICE_ACCOUNT_JSON) {
-    try {
-      const parsed = JSON.parse(
-        serverEnv.GOOGLE_SERVICE_ACCOUNT_JSON,
-      ) as Record<string, unknown>;
-      writeFileSync(TEMP_CREDENTIALS_PATH, JSON.stringify(parsed), {
-        encoding: "utf8",
-        mode: 0o600,
-      });
-      cachedCredentialsPath = TEMP_CREDENTIALS_PATH;
-      process.env.GOOGLE_APPLICATION_CREDENTIALS = TEMP_CREDENTIALS_PATH;
-
-      logGoogleGenAI("info", "Materialized Google service account JSON.", {
-        path: TEMP_CREDENTIALS_PATH,
-        source:
-          serverEnv.NODE_ENV === "production" ? "env-json" : "env-json-local",
-      });
-
-      return TEMP_CREDENTIALS_PATH;
-    } catch (error) {
-      logGoogleGenAI("error", "Failed to parse GOOGLE_SERVICE_ACCOUNT_JSON.", {
-        errorName: error instanceof Error ? error.name : "UnknownError",
-        errorMessage:
-          error instanceof Error
-            ? error.message
-            : "Unknown service account JSON error.",
-      });
-      throw new GoogleGenAIConfigError(
-        "GOOGLE_SERVICE_ACCOUNT_JSON is not valid JSON.",
-      );
-    }
-  }
-
-  if (serverEnv.GOOGLE_APPLICATION_CREDENTIALS) {
-    cachedCredentialsPath = serverEnv.GOOGLE_APPLICATION_CREDENTIALS;
-    process.env.GOOGLE_APPLICATION_CREDENTIALS =
-      serverEnv.GOOGLE_APPLICATION_CREDENTIALS;
-    return serverEnv.GOOGLE_APPLICATION_CREDENTIALS;
-  }
-
-  return null;
-}
-
-export function getClient() {
-  if (cachedClient) return cachedClient;
-  const credentialsPath = ensureGoogleCredentials();
-  if (!serverEnv.GOOGLE_CLOUD_PROJECT || !serverEnv.GOOGLE_CLOUD_LOCATION) {
-    logGoogleGenAI("error", "Missing Vertex AI configuration.", {
-      hasProject: Boolean(serverEnv.GOOGLE_CLOUD_PROJECT),
-      hasLocation: Boolean(serverEnv.GOOGLE_CLOUD_LOCATION),
-      hasCredentialsPath: Boolean(credentialsPath),
-      hasServiceAccountJson: Boolean(serverEnv.GOOGLE_SERVICE_ACCOUNT_JSON),
-    });
-    throw new GoogleGenAIConfigError(
-      "GOOGLE_CLOUD_PROJECT and GOOGLE_CLOUD_LOCATION are required for brief generation.",
-    );
-  }
-
-  logGoogleGenAI("info", "Initializing GoogleGenAI Vertex client.", {
-    project: serverEnv.GOOGLE_CLOUD_PROJECT,
-    location: serverEnv.GOOGLE_CLOUD_LOCATION,
-    hasCredentialsPath: Boolean(credentialsPath),
-    hasServiceAccountJson: Boolean(serverEnv.GOOGLE_SERVICE_ACCOUNT_JSON),
-    credentialsSource:
-      credentialsPath === serverEnv.GOOGLE_APPLICATION_CREDENTIALS
-        ? "path"
-        : credentialsPath
-          ? "env-json"
-          : "adc",
-    model: MODEL,
-  });
-
-  cachedClient = new GoogleGenAI({
-    vertexai: true,
-    project: serverEnv.GOOGLE_CLOUD_PROJECT,
-    location: serverEnv.GOOGLE_CLOUD_LOCATION,
-  });
-  return cachedClient;
-}
-
 function formatSourceBlock(asset: SourceBundleAsset) {
   const label = asset.label.replace(/"/g, '\\"');
   if (asset.sourceType === "IMAGE") {
@@ -521,29 +401,35 @@ function buildPromptText(bundle: SourceBundle, retryHint?: string) {
 async function imageInlinePart(asset: SourceBundleAsset) {
   if (asset.sourceType !== "IMAGE") return null;
   if (!asset.fileUrl || !asset.mimeType?.startsWith("image/")) {
-    throw new Error(
-      `Image source ${asset.id} is missing a readable image file.`,
+    throw new AppError(
+      "SOURCE_FILE_UNREADABLE",
+      `The image "${asset.label}" is missing its file.`,
+      { status: 422 },
     );
   }
 
-  const response = await fetch(asset.fileUrl);
-  if (!response.ok) {
-    throw new Error(
-      `Failed to download image source ${asset.id} (${response.status}).`,
+  let bytes: Buffer;
+  try {
+    bytes = await readFileFromUrl(asset.fileUrl);
+  } catch (error) {
+    throw new AppError(
+      "SOURCE_FILE_UNREADABLE",
+      `The image "${asset.label}" couldn't be read from storage.`,
+      { status: 422, cause: error },
     );
   }
 
   return {
-    inlineData: {
+    media: {
       mimeType: asset.mimeType,
-      data: Buffer.from(await response.arrayBuffer()).toString("base64"),
+      data: bytes.toString("base64"),
     },
   };
 }
 
 async function buildPromptContents(bundle: SourceBundle, retryHint?: string) {
   const parts: Array<
-    { text: string } | { inlineData: { mimeType: string; data: string } }
+    { text: string } | { media: { mimeType: string; data: string } }
   > = [{ text: buildPromptText(bundle, retryHint) }];
 
   for (const asset of bundle.assets) {
@@ -622,7 +508,7 @@ export function extractJson(raw: string) {
     if (start >= 0 && end > start) {
       return JSON.parse(trimmed.slice(start, end + 1)) as unknown;
     }
-    throw new Error("Model output was not valid JSON.");
+    throw new SyntaxError("Model output was not valid JSON.");
   }
 }
 
@@ -636,67 +522,67 @@ export function normalizeBriefOutput(raw: unknown): BriefOutput {
 
   const trimmed = Object.fromEntries(
     (
-      Object.keys(BRIEF_SECTION_LIMITS) as Array<keyof typeof BRIEF_SECTION_LIMITS>
+      Object.keys(BRIEF_SECTION_LIMITS) as Array<
+        keyof typeof BRIEF_SECTION_LIMITS
+      >
     ).map((key) => {
       const value = object[key];
-      return [key, Array.isArray(value) ? value.slice(0, BRIEF_SECTION_LIMITS[key]) : value];
+      return [
+        key,
+        Array.isArray(value)
+          ? value.slice(0, BRIEF_SECTION_LIMITS[key])
+          : value,
+      ];
     }),
   );
 
   return BriefOutputSchema.parse(trimmed);
 }
 
-export function getStructuredResponseMetadata(response: GenerateContentResponse) {
-  const candidate = response.candidates?.[0];
-
+export function getStructuredResponseMetadata(response: FinishInfo) {
   return {
-    finishReason: candidate?.finishReason ?? null,
-    finishMessage: candidate?.finishMessage ?? null,
-    tokenCount: candidate?.tokenCount ?? null,
-    candidateCount: response.candidates?.length ?? 0,
-    totalTokenCount: response.usageMetadata?.totalTokenCount ?? null,
-    candidateTokenCount: response.usageMetadata?.candidatesTokenCount ?? null,
+    finishReason: response.rawFinishReason ?? response.finishReason,
+    finishMessage: response.finishMessage,
+    totalTokenCount: response.totalTokens,
+    candidateTokenCount: response.outputTokens,
   };
 }
 
+/** Throws a retryable "bad_output" error when the model stopped abnormally. */
 export function assertStructuredResponseCompleted(
-  response: GenerateContentResponse,
+  response: FinishInfo,
+  provider = "ai",
 ) {
-  const metadata = getStructuredResponseMetadata(response);
-
-  if (
-    metadata.finishReason &&
-    metadata.finishReason !== FinishReason.STOP &&
-    metadata.finishReason !== FinishReason.FINISH_REASON_UNSPECIFIED
-  ) {
-    const detail = metadata.finishMessage
-      ? ` ${metadata.finishMessage}`
-      : "";
-    throw new SyntaxError(
-      `Structured output ended with finish reason ${metadata.finishReason}.${detail}`.trim(),
+  if (response.finishReason && response.finishReason !== "stop") {
+    const detail = response.finishMessage ? ` ${response.finishMessage}` : "";
+    throw new AIProviderError(
+      "bad_output",
+      provider,
+      `Structured output ended with finish reason ${response.rawFinishReason ?? response.finishReason}.${detail}`.trim(),
     );
   }
-
-  return metadata;
+  return getStructuredResponseMetadata(response);
 }
 
 export function parseStructuredResponse<T>(
-  response: GenerateContentResponse,
+  response: AIResponse,
   schema: z.ZodType<T>,
 ) {
   const rawText = response.text;
   const metadata = getStructuredResponseMetadata(response);
 
-  if (!rawText) {
+  if (!rawText?.trim()) {
     const finishDetails = metadata.finishReason
       ? ` Finish reason: ${metadata.finishReason}.`
       : "";
-    throw new Error(
+    throw new AIProviderError(
+      "bad_output",
+      response.provider,
       `Model returned an empty response.${finishDetails}`.trim(),
     );
   }
 
-  assertStructuredResponseCompleted(response);
+  assertStructuredResponseCompleted(response, response.provider);
 
   return {
     rawText,
@@ -761,7 +647,7 @@ async function buildRevisionContents(
   retryHint?: string,
 ) {
   const parts: Array<
-    { text: string } | { inlineData: { mimeType: string; data: string } }
+    { text: string } | { media: { mimeType: string; data: string } }
   > = [
     {
       text: buildRevisionPrompt(
@@ -785,454 +671,244 @@ async function buildRevisionContents(
   return parts;
 }
 
+function userMessage(parts: AIPart[]): StructuredRequest["messages"] {
+  return [{ role: "user", parts }];
+}
+
+async function* streamStructured(
+  request: StructuredRequest,
+  logContext: Record<string, unknown>,
+): AsyncGenerator<string> {
+  const provider = getAIProvider();
+  const stream = provider.stream(request);
+  let result: IteratorResult<string, FinishInfo>;
+  try {
+    while (!(result = await stream.next()).done) {
+      if (result.value) yield result.value;
+    }
+  } catch (error) {
+    logAI("error", "AI streaming call failed.", {
+      task: request.task,
+      provider: provider.name,
+      model: provider.modelFor(request.task),
+      ...logContext,
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      errorMessage: error instanceof Error ? error.message : String(error),
+    });
+    throw error;
+  }
+  assertStructuredResponseCompleted(result.value, provider.name);
+}
+
+async function generateStructured<T>(
+  request: StructuredRequest,
+  schema: z.ZodType<T>,
+  logContext: Record<string, unknown>,
+): Promise<T> {
+  const provider = getAIProvider();
+  let response: AIResponse;
+  try {
+    response = await provider.generate(request);
+  } catch (error) {
+    logAI("error", "AI call failed.", {
+      task: request.task,
+      provider: provider.name,
+      model: provider.modelFor(request.task),
+      ...logContext,
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      errorMessage: error instanceof Error ? error.message : String(error),
+    });
+    throw error;
+  }
+
+  try {
+    return parseStructuredResponse(response, schema).parsed;
+  } catch (error) {
+    logAI("warn", "AI returned invalid structured output.", {
+      task: request.task,
+      provider: response.provider,
+      model: response.model,
+      ...logContext,
+      rawPreview: response.text.slice(0, 500),
+      finishReason: response.rawFinishReason,
+      totalTokens: response.totalTokens,
+      outputTokens: response.outputTokens,
+      errorMessage: error instanceof Error ? error.message : String(error),
+    });
+    throw error;
+  }
+}
+
+function briefRequest(
+  parts: AIPart[],
+  system: string,
+  task: "brief" | "revision",
+): StructuredRequest {
+  return {
+    task,
+    system,
+    messages: userMessage(parts),
+    schema: responseJsonSchema,
+    schemaName: "requirements_brief",
+    temperature: task === "brief" ? 0.2 : 0.3,
+    maxOutputTokens: STRUCTURED_OUTPUT_MAX_TOKENS,
+  };
+}
+
+function finalizedRequest(text: string, system: string): StructuredRequest {
+  return {
+    task: "finalized",
+    system,
+    messages: userMessage([{ text }]),
+    schema: finalizedDocumentJsonSchema,
+    schemaName: "finalized_document",
+    temperature: 0.2,
+    maxOutputTokens: STRUCTURED_OUTPUT_MAX_TOKENS,
+  };
+}
+
 export async function* generateBriefStreamFromBundle(
   bundle: SourceBundle,
   retryHint?: string,
 ): AsyncGenerator<string> {
-  let stream;
-  try {
-    stream = await getClient().models.generateContentStream({
-      model: MODEL,
-      contents: await buildPromptContents(bundle, retryHint),
-      config: {
-        systemInstruction: SYSTEM_PROMPT,
-        temperature: 0.2,
-        maxOutputTokens: STRUCTURED_OUTPUT_MAX_TOKENS,
-        responseMimeType: "application/json",
-        responseJsonSchema,
-      },
-    });
-  } catch (error) {
-    logGoogleGenAI("error", "Gemini streaming call failed.", {
-      project: serverEnv.GOOGLE_CLOUD_PROJECT ?? null,
-      location: serverEnv.GOOGLE_CLOUD_LOCATION ?? null,
-      sourceAssetCount: bundle.assets.length,
-      retry: Boolean(retryHint),
-      errorName: error instanceof Error ? error.name : "UnknownError",
-      errorMessage:
-        error instanceof Error ? error.message : "Unknown Gemini error.",
-    });
-    throw error;
-  }
-
-  let lastChunk: GenerateContentResponse | null = null;
-  for await (const chunk of stream) {
-    lastChunk = chunk;
-    const text = chunk.text ?? "";
-    if (text) yield text;
-  }
-
-  if (lastChunk) {
-    assertStructuredResponseCompleted(lastChunk);
-  }
-}
-
-export async function* reviseBriefStreamFromBundle(
-  bundle: SourceBundle,
-  currentBriefSummary: string,
-  userMessage: string,
-  selectionText?: string,
-  retryHint?: string,
-): AsyncGenerator<string> {
-  let stream;
-  try {
-    stream = await getClient().models.generateContentStream({
-      model: MODEL,
-      contents: await buildRevisionContents(
-        bundle,
-        currentBriefSummary,
-        userMessage,
-        selectionText,
-        retryHint,
-      ),
-      config: {
-        systemInstruction: REVISION_SYSTEM_PROMPT,
-        temperature: 0.3,
-        maxOutputTokens: STRUCTURED_OUTPUT_MAX_TOKENS,
-        responseMimeType: "application/json",
-        responseJsonSchema,
-      },
-    });
-  } catch (error) {
-    logGoogleGenAI("error", "Gemini revision streaming call failed.", {
-      project: serverEnv.GOOGLE_CLOUD_PROJECT ?? null,
-      location: serverEnv.GOOGLE_CLOUD_LOCATION ?? null,
-      sourceAssetCount: bundle.assets.length,
-      retry: Boolean(retryHint),
-      errorName: error instanceof Error ? error.name : "UnknownError",
-      errorMessage:
-        error instanceof Error ? error.message : "Unknown Gemini error.",
-    });
-    throw error;
-  }
-
-  let lastChunk: GenerateContentResponse | null = null;
-  for await (const chunk of stream) {
-    lastChunk = chunk;
-    const text = chunk.text ?? "";
-    if (text) yield text;
-  }
-
-  if (lastChunk) {
-    assertStructuredResponseCompleted(lastChunk);
-  }
-}
-
-export async function reviseBriefFromBundle(
-  bundle: SourceBundle,
-  currentBriefSummary: string,
-  userMessage: string,
-  selectionText?: string,
-  retryHint?: string,
-) {
-  let response;
-  try {
-    response = await getClient().models.generateContent({
-      model: MODEL,
-      contents: await buildRevisionContents(
-        bundle,
-        currentBriefSummary,
-        userMessage,
-        selectionText,
-        retryHint,
-      ),
-      config: {
-        systemInstruction: REVISION_SYSTEM_PROMPT,
-        temperature: 0.3,
-        maxOutputTokens: STRUCTURED_OUTPUT_MAX_TOKENS,
-        responseMimeType: "application/json",
-        responseJsonSchema,
-      },
-    });
-  } catch (error) {
-    logGoogleGenAI("error", "Gemini revision call failed.", {
-      project: serverEnv.GOOGLE_CLOUD_PROJECT ?? null,
-      location: serverEnv.GOOGLE_CLOUD_LOCATION ?? null,
-      sourceAssetCount: bundle.assets.length,
-      retry: Boolean(retryHint),
-      errorName: error instanceof Error ? error.name : "UnknownError",
-      errorMessage:
-        error instanceof Error ? error.message : "Unknown Gemini error.",
-    });
-    throw error;
-  }
-
-  try {
-    return normalizeBriefOutput(
-      parseStructuredResponse(response, BriefOutputSchema).parsed,
-    );
-  } catch (error) {
-    const rawText = response.text ?? "";
-    const metadata = getStructuredResponseMetadata(response);
-    logGoogleGenAI(
-      "warn",
-      "Gemini revision returned invalid structured output.",
-      {
-        sourceAssetCount: bundle.assets.length,
-        retry: Boolean(retryHint),
-        rawPreview: rawText.slice(0, 500),
-        finishReason: metadata.finishReason,
-        finishMessage: metadata.finishMessage,
-        tokenCount: metadata.tokenCount,
-        totalTokenCount: metadata.totalTokenCount,
-        candidateTokenCount: metadata.candidateTokenCount,
-        errorMessage:
-          error instanceof Error
-            ? error.message
-            : "Failed to parse Gemini output.",
-      },
-    );
-    throw error;
-  }
-}
-
-export async function transcribeAudioToEnglish(input: {
-  audioBase64: string;
-  mimeType: string;
-}): Promise<AudioTranscriptionResult> {
-  let response;
-  try {
-    response = await getClient().models.generateContent({
-      model: MODEL,
-      contents: [
-        {
-          text: "Transcribe this voice note and translate it to English.",
-        },
-        {
-          inlineData: {
-            mimeType: input.mimeType,
-            data: input.audioBase64,
-          },
-        },
-      ],
-      config: {
-        systemInstruction: AUDIO_TRANSCRIPTION_SYSTEM_PROMPT,
-        temperature: 0,
-        maxOutputTokens: STRUCTURED_OUTPUT_MAX_TOKENS,
-        responseMimeType: "application/json",
-        responseJsonSchema: audioTranscriptionJsonSchema,
-      },
-    });
-  } catch (error) {
-    logGoogleGenAI("error", "Gemini audio transcription call failed.", {
-      project: serverEnv.GOOGLE_CLOUD_PROJECT ?? null,
-      location: serverEnv.GOOGLE_CLOUD_LOCATION ?? null,
-      mimeType: input.mimeType,
-      errorName: error instanceof Error ? error.name : "UnknownError",
-      errorMessage:
-        error instanceof Error ? error.message : "Unknown Gemini error.",
-    });
-    throw error;
-  }
-
-  try {
-    return parseStructuredResponse(response, AudioTranscriptionResultSchema)
-      .parsed;
-  } catch (error) {
-    const rawText = response.text ?? "";
-    const metadata = getStructuredResponseMetadata(response);
-    logGoogleGenAI(
-      "warn",
-      "Gemini audio transcription returned invalid JSON.",
-      {
-        mimeType: input.mimeType,
-        rawPreview: rawText.slice(0, 500),
-        finishReason: metadata.finishReason,
-        finishMessage: metadata.finishMessage,
-        errorMessage:
-          error instanceof Error
-            ? error.message
-            : "Failed to parse Gemini output.",
-      },
-    );
-    throw error;
-  }
+  yield* streamStructured(
+    briefRequest(
+      await buildPromptContents(bundle, retryHint),
+      SYSTEM_PROMPT,
+      "brief",
+    ),
+    { sourceAssetCount: bundle.assets.length, retry: Boolean(retryHint) },
+  );
 }
 
 export async function generateBriefFromBundle(
   bundle: SourceBundle,
   retryHint?: string,
 ) {
-  let response;
-  try {
-    response = await getClient().models.generateContent({
-      model: MODEL,
-      contents: await buildPromptContents(bundle, retryHint),
-      config: {
-        systemInstruction: SYSTEM_PROMPT,
-        temperature: 0.2,
-        maxOutputTokens: STRUCTURED_OUTPUT_MAX_TOKENS,
-        responseMimeType: "application/json",
-        responseJsonSchema,
-      },
-    });
-  } catch (error) {
-    logGoogleGenAI("error", "Gemini call failed.", {
-      project: serverEnv.GOOGLE_CLOUD_PROJECT ?? null,
-      location: serverEnv.GOOGLE_CLOUD_LOCATION ?? null,
-      sourceAssetCount: bundle.assets.length,
-      retry: Boolean(retryHint),
-      errorName: error instanceof Error ? error.name : "UnknownError",
-      errorMessage:
-        error instanceof Error ? error.message : "Unknown Gemini error.",
-    });
-    throw error;
-  }
+  const output = await generateStructured(
+    briefRequest(
+      await buildPromptContents(bundle, retryHint),
+      SYSTEM_PROMPT,
+      "brief",
+    ),
+    BriefOutputSchema,
+    { sourceAssetCount: bundle.assets.length, retry: Boolean(retryHint) },
+  );
+  return normalizeBriefOutput(output);
+}
 
-  try {
-    return normalizeBriefOutput(
-      parseStructuredResponse(response, BriefOutputSchema).parsed,
-    );
-  } catch (error) {
-    const rawText = response.text ?? "";
-    const metadata = getStructuredResponseMetadata(response);
-    logGoogleGenAI("warn", "Gemini returned invalid structured output.", {
-      sourceAssetCount: bundle.assets.length,
-      retry: Boolean(retryHint),
-      rawPreview: rawText.slice(0, 500),
-      finishReason: metadata.finishReason,
-      finishMessage: metadata.finishMessage,
-      tokenCount: metadata.tokenCount,
-      totalTokenCount: metadata.totalTokenCount,
-      candidateTokenCount: metadata.candidateTokenCount,
-      errorMessage:
-        error instanceof Error
-          ? error.message
-          : "Failed to parse Gemini output.",
-    });
-    throw error;
-  }
+export async function* reviseBriefStreamFromBundle(
+  bundle: SourceBundle,
+  currentBriefSummary: string,
+  userMessageText: string,
+  selectionText?: string,
+  retryHint?: string,
+): AsyncGenerator<string> {
+  yield* streamStructured(
+    briefRequest(
+      await buildRevisionContents(
+        bundle,
+        currentBriefSummary,
+        userMessageText,
+        selectionText,
+        retryHint,
+      ),
+      REVISION_SYSTEM_PROMPT,
+      "revision",
+    ),
+    { sourceAssetCount: bundle.assets.length, retry: Boolean(retryHint) },
+  );
+}
+
+export async function reviseBriefFromBundle(
+  bundle: SourceBundle,
+  currentBriefSummary: string,
+  userMessageText: string,
+  selectionText?: string,
+  retryHint?: string,
+) {
+  const output = await generateStructured(
+    briefRequest(
+      await buildRevisionContents(
+        bundle,
+        currentBriefSummary,
+        userMessageText,
+        selectionText,
+        retryHint,
+      ),
+      REVISION_SYSTEM_PROMPT,
+      "revision",
+    ),
+    BriefOutputSchema,
+    { sourceAssetCount: bundle.assets.length, retry: Boolean(retryHint) },
+  );
+  return normalizeBriefOutput(output);
+}
+
+export async function transcribeAudioToEnglish(input: {
+  audioBase64: string;
+  mimeType: string;
+}): Promise<AudioTranscriptionResult> {
+  return generateStructured(
+    {
+      task: "transcription",
+      system: AUDIO_TRANSCRIPTION_SYSTEM_PROMPT,
+      messages: userMessage([
+        { text: "Transcribe this voice note and translate it to English." },
+        { media: { mimeType: input.mimeType, data: input.audioBase64 } },
+      ]),
+      schema: audioTranscriptionJsonSchema,
+      schemaName: "audio_transcription",
+      temperature: 0,
+      maxOutputTokens: STRUCTURED_OUTPUT_MAX_TOKENS,
+    },
+    AudioTranscriptionResultSchema,
+    { mimeType: input.mimeType },
+  );
 }
 
 export async function generateFinalizedDocumentFromBriefs(
   briefVersions: FinalizedBriefVersion[],
   retryHint?: string,
 ) {
-  let response;
-  try {
-    response = await getClient().models.generateContent({
-      model: MODEL,
-      contents: [
-        { text: buildFinalizedDocumentPrompt(briefVersions, retryHint) },
-      ],
-      config: {
-        systemInstruction: FINALIZED_DOCUMENT_SYSTEM_PROMPT,
-        temperature: 0.2,
-        maxOutputTokens: STRUCTURED_OUTPUT_MAX_TOKENS,
-        responseMimeType: "application/json",
-        responseJsonSchema: finalizedDocumentJsonSchema,
-      },
-    });
-  } catch (error) {
-    logGoogleGenAI("error", "Gemini finalized document call failed.", {
-      project: serverEnv.GOOGLE_CLOUD_PROJECT ?? null,
-      location: serverEnv.GOOGLE_CLOUD_LOCATION ?? null,
-      briefVersionCount: briefVersions.length,
-      retry: Boolean(retryHint),
-      errorName: error instanceof Error ? error.name : "UnknownError",
-      errorMessage:
-        error instanceof Error ? error.message : "Unknown Gemini error.",
-    });
-    throw error;
-  }
-
-  try {
-    return parseStructuredResponse(response, FinalizedDocumentOutputSchema)
-      .parsed;
-  } catch (error) {
-    const rawText = response.text ?? "";
-    const metadata = getStructuredResponseMetadata(response);
-    logGoogleGenAI(
-      "warn",
-      "Gemini finalized document returned invalid structured output.",
-      {
-        briefVersionCount: briefVersions.length,
-        retry: Boolean(retryHint),
-        rawPreview: rawText.slice(0, 500),
-        finishReason: metadata.finishReason,
-        finishMessage: metadata.finishMessage,
-        tokenCount: metadata.tokenCount,
-        totalTokenCount: metadata.totalTokenCount,
-        candidateTokenCount: metadata.candidateTokenCount,
-        errorMessage:
-          error instanceof Error
-            ? error.message
-            : "Failed to parse Gemini output.",
-      },
-    );
-    throw error;
-  }
+  return generateStructured(
+    finalizedRequest(
+      buildFinalizedDocumentPrompt(briefVersions, retryHint),
+      FINALIZED_DOCUMENT_SYSTEM_PROMPT,
+    ),
+    FinalizedDocumentOutputSchema,
+    { briefVersionCount: briefVersions.length, retry: Boolean(retryHint) },
+  );
 }
 
 export async function generateFinalizedDocumentRevision(
   currentDocumentSummary: string,
-  userMessage: string,
+  userMessageText: string,
   retryHint?: string,
 ) {
-  let response;
-  try {
-    response = await getClient().models.generateContent({
-      model: MODEL,
-      contents: [
-        {
-          text: buildFinalizedDocumentRevisionPrompt(
-            currentDocumentSummary,
-            userMessage,
-            retryHint,
-          ),
-        },
-      ],
-      config: {
-        systemInstruction: FINALIZED_DOCUMENT_REVISION_SYSTEM_PROMPT,
-        temperature: 0.2,
-        maxOutputTokens: STRUCTURED_OUTPUT_MAX_TOKENS,
-        responseMimeType: "application/json",
-        responseJsonSchema: finalizedDocumentJsonSchema,
-      },
-    });
-  } catch (error) {
-    logGoogleGenAI("error", "Gemini finalized document revision call failed.", {
-      project: serverEnv.GOOGLE_CLOUD_PROJECT ?? null,
-      location: serverEnv.GOOGLE_CLOUD_LOCATION ?? null,
-      retry: Boolean(retryHint),
-      errorName: error instanceof Error ? error.name : "UnknownError",
-      errorMessage:
-        error instanceof Error ? error.message : "Unknown Gemini error.",
-    });
-    throw error;
-  }
-
-  try {
-    return parseStructuredResponse(response, FinalizedDocumentOutputSchema)
-      .parsed;
-  } catch (error) {
-    const rawText = response.text ?? "";
-    const metadata = getStructuredResponseMetadata(response);
-    logGoogleGenAI(
-      "warn",
-      "Gemini finalized document revision returned invalid structured output.",
-      {
-        retry: Boolean(retryHint),
-        rawPreview: rawText.slice(0, 500),
-        finishReason: metadata.finishReason,
-        finishMessage: metadata.finishMessage,
-        tokenCount: metadata.tokenCount,
-        totalTokenCount: metadata.totalTokenCount,
-        candidateTokenCount: metadata.candidateTokenCount,
-        errorMessage:
-          error instanceof Error
-            ? error.message
-            : "Failed to parse Gemini output.",
-      },
-    );
-    throw error;
-  }
+  return generateStructured(
+    finalizedRequest(
+      buildFinalizedDocumentRevisionPrompt(
+        currentDocumentSummary,
+        userMessageText,
+        retryHint,
+      ),
+      FINALIZED_DOCUMENT_REVISION_SYSTEM_PROMPT,
+    ),
+    FinalizedDocumentOutputSchema,
+    { retry: Boolean(retryHint) },
+  );
 }
 
 export async function* generateFinalizedDocumentStreamFromBriefs(
   briefVersions: FinalizedBriefVersion[],
   retryHint?: string,
 ): AsyncGenerator<string> {
-  let stream;
-  try {
-    stream = await getClient().models.generateContentStream({
-      model: MODEL,
-      contents: [
-        { text: buildFinalizedDocumentPrompt(briefVersions, retryHint) },
-      ],
-      config: {
-        systemInstruction: FINALIZED_DOCUMENT_SYSTEM_PROMPT,
-        temperature: 0.2,
-        maxOutputTokens: STRUCTURED_OUTPUT_MAX_TOKENS,
-        responseMimeType: "application/json",
-        responseJsonSchema: finalizedDocumentJsonSchema,
-      },
-    });
-  } catch (error) {
-    logGoogleGenAI(
-      "error",
-      "Gemini finalized document streaming call failed.",
-      {
-        project: serverEnv.GOOGLE_CLOUD_PROJECT ?? null,
-        location: serverEnv.GOOGLE_CLOUD_LOCATION ?? null,
-        briefVersionCount: briefVersions.length,
-        retry: Boolean(retryHint),
-        errorName: error instanceof Error ? error.name : "UnknownError",
-        errorMessage:
-          error instanceof Error ? error.message : "Unknown Gemini error.",
-      },
-    );
-    throw error;
-  }
-
-  let lastChunk: GenerateContentResponse | null = null;
-  for await (const chunk of stream) {
-    lastChunk = chunk;
-    const text = chunk.text ?? "";
-    if (text) yield text;
-  }
-
-  if (lastChunk) {
-    assertStructuredResponseCompleted(lastChunk);
-  }
+  yield* streamStructured(
+    finalizedRequest(
+      buildFinalizedDocumentPrompt(briefVersions, retryHint),
+      FINALIZED_DOCUMENT_SYSTEM_PROMPT,
+    ),
+    { briefVersionCount: briefVersions.length, retry: Boolean(retryHint) },
+  );
 }

@@ -1,27 +1,30 @@
 import { prisma } from "@/lib/prisma";
+import { AppError } from "@/server/errors";
 
 import {
   BriefSnapshotStatus,
   ShareLinkStatus,
 } from "../../../generated/prisma/client";
 
-export class ShareLinkSnapshotNotFoundError extends Error {
+export class ShareLinkSnapshotNotFoundError extends AppError {
   constructor() {
-    super("Snapshot not found.");
+    super("SNAPSHOT_NOT_FOUND", "Snapshot not found.", { status: 404 });
     this.name = "ShareLinkSnapshotNotFoundError";
   }
 }
 
-export class ShareLinkSnapshotForbiddenError extends Error {
+export class ShareLinkSnapshotForbiddenError extends AppError {
   constructor() {
-    super("You do not have permission to share this snapshot.");
+    super("FORBIDDEN", "You do not have permission to share this snapshot.", {
+      status: 403,
+    });
     this.name = "ShareLinkSnapshotForbiddenError";
   }
 }
 
-export class ShareLinkNotFoundError extends Error {
+export class ShareLinkNotFoundError extends AppError {
   constructor() {
-    super("Share link not found.");
+    super("SHARE_LINK_NOT_FOUND", "Share link not found.", { status: 404 });
     this.name = "ShareLinkNotFoundError";
   }
 }

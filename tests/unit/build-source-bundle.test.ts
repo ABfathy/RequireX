@@ -25,13 +25,10 @@ vi.mock("@/lib/prisma", () => ({
   },
 }));
 
-vi.mock("@/server/services/google-genai", () => ({
+vi.mock("@/server/services/ai-generation", () => ({
   generateBriefFromBundle: vi.fn(),
   generateBriefStreamFromBundle: vi.fn(),
   extractJson: vi.fn(),
-  GoogleGenAIConfigError: class GoogleGenAIConfigError extends Error {
-    readonly code = "VERTEX_CONFIG_MISSING";
-  },
 }));
 
 vi.mock("@/server/services/source-processing", () => ({

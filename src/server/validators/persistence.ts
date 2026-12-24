@@ -44,5 +44,4 @@ export function assertFollowUpAnswerConsistency(input: {
       "FollowUpAnswer question must belong to the same snapshot.",
     );
   }
-
 }

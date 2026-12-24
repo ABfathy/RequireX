@@ -5,6 +5,7 @@ import { Icons, RxLogo } from "@/components/icons";
 import { PrefetchApp } from "@/components/prefetch-app";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
+import { isLocalAuth } from "@/lib/auth/mode";
 
 export default function HomePage() {
   return (
@@ -48,47 +49,7 @@ export default function HomePage() {
 
         {/* Auth CTAs */}
         <div className="flex items-center gap-2 mb-10">
-          <Show when="signed-out">
-            <SignUpButton mode="redirect">
-              <Button
-                className="inline-flex items-center justify-center h-[34px] px-4 rounded-[6px] text-[13px] font-medium transition-colors duration-[120ms] hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--background)] cursor-pointer"
-                style={{
-                  background: "var(--accent)",
-                  color: "var(--accent-fg)",
-                  touchAction: "manipulation",
-                }}
-              >
-                Get Started
-              </Button>
-            </SignUpButton>
-            <SignInButton mode="redirect">
-              <Button
-                className="inline-flex items-center justify-center h-[34px] px-4 rounded-[6px] text-[13px] font-medium transition-colors duration-[120ms] border hover:bg-[var(--surface-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--background)] cursor-pointer"
-                style={{
-                  background: "transparent",
-                  color: "var(--fg-secondary)",
-                  borderColor: "var(--border-strong)",
-                  touchAction: "manipulation",
-                }}
-              >
-                Sign In
-              </Button>
-            </SignInButton>
-          </Show>
-          <Show when="signed-in">
-            <PrefetchApp />
-            <Link
-              href="/app"
-              className="inline-flex items-center justify-center h-[34px] px-4 rounded-[6px] text-[13px] font-medium transition-colors duration-[120ms] hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--background)]"
-              style={{
-                background: "var(--accent)",
-                color: "var(--accent-fg)",
-              }}
-            >
-              Open Workspace
-            </Link>
-            <UserButton />
-          </Show>
+          {isLocalAuth ? <LocalAuthCtas /> : <ClerkAuthCtas />}
         </div>
 
         {/* Divider */}
@@ -154,5 +115,72 @@ function NavCard({
         {description}
       </div>
     </Link>
+  );
+}
+
+function ClerkAuthCtas() {
+  return (
+    <>
+      <Show when="signed-out">
+        <SignUpButton mode="redirect">
+          <Button
+            className="inline-flex items-center justify-center h-[34px] px-4 rounded-[6px] text-[13px] font-medium transition-colors duration-[120ms] hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--background)] cursor-pointer"
+            style={{
+              background: "var(--accent)",
+              color: "var(--accent-fg)",
+              touchAction: "manipulation",
+            }}
+          >
+            Get Started
+          </Button>
+        </SignUpButton>
+        <SignInButton mode="redirect">
+          <Button
+            className="inline-flex items-center justify-center h-[34px] px-4 rounded-[6px] text-[13px] font-medium transition-colors duration-[120ms] border hover:bg-[var(--surface-2)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--background)] cursor-pointer"
+            style={{
+              background: "transparent",
+              color: "var(--fg-secondary)",
+              borderColor: "var(--border-strong)",
+              touchAction: "manipulation",
+            }}
+          >
+            Sign In
+          </Button>
+        </SignInButton>
+      </Show>
+      <Show when="signed-in">
+        <PrefetchApp />
+        <Link
+          href="/app"
+          className="inline-flex items-center justify-center h-[34px] px-4 rounded-[6px] text-[13px] font-medium transition-colors duration-[120ms] hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--background)]"
+          style={{
+            background: "var(--accent)",
+            color: "var(--accent-fg)",
+          }}
+        >
+          Open Workspace
+        </Link>
+        <UserButton />
+      </Show>
+    </>
+  );
+}
+
+/** Local single-user mode: there's nothing to sign in to. */
+function LocalAuthCtas() {
+  return (
+    <>
+      <PrefetchApp />
+      <Link
+        href="/app"
+        className="inline-flex items-center justify-center h-[34px] px-4 rounded-[6px] text-[13px] font-medium transition-colors duration-[120ms] hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--background)]"
+        style={{
+          background: "var(--accent)",
+          color: "var(--accent-fg)",
+        }}
+      >
+        Open Workspace
+      </Link>
+    </>
   );
 }

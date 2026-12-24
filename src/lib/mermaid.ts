@@ -16,22 +16,26 @@ function normalizeFlowchartLikeLine(line: string) {
 
   normalized = normalized.replace(
     /(\b[\w-]+)\(\[([^\]]+)\]\)/g,
-    (_match, id: string, label: string) => `${id}([${quoteLabelIfNeeded(label)}])`,
+    (_match, id: string, label: string) =>
+      `${id}([${quoteLabelIfNeeded(label)}])`,
   );
 
   normalized = normalized.replace(
     /(\b[\w-]+)\[\(([^)]+)\)\]/g,
-    (_match, id: string, label: string) => `${id}[(${quoteLabelIfNeeded(label)})]`,
+    (_match, id: string, label: string) =>
+      `${id}[(${quoteLabelIfNeeded(label)})]`,
   );
 
   normalized = normalized.replace(
     /(\b[\w-]+)\{([^}]+)\}/g,
-    (_match, id: string, label: string) => `${id}{${quoteLabelIfNeeded(label)}}`,
+    (_match, id: string, label: string) =>
+      `${id}{${quoteLabelIfNeeded(label)}}`,
   );
 
   normalized = normalized.replace(
     /(\b[\w-]+)\[(?!\()([^\]]+)\]/g,
-    (_match, id: string, label: string) => `${id}[${quoteLabelIfNeeded(label)}]`,
+    (_match, id: string, label: string) =>
+      `${id}[${quoteLabelIfNeeded(label)}]`,
   );
 
   normalized = normalized.replace(
@@ -46,7 +50,8 @@ function normalizeFlowchartLikeLine(line: string) {
 function normalizeJourneyLine(line: string) {
   return line.replace(
     /^(\s*section\s+.+?):(\s*)$/i,
-    (_match, sectionLabel: string, suffix: string) => `${sectionLabel}${suffix}`,
+    (_match, sectionLabel: string, suffix: string) =>
+      `${sectionLabel}${suffix}`,
   );
 }
 

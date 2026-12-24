@@ -1,21 +1,24 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 
-import {
-  isInternalAuthorizationError,
-  requireInternalActor,
-} from "@/server/auth";
-import {
-  createShareLink,
-  revokeShareLink,
-  ShareLinkNotFoundError,
-  ShareLinkSnapshotForbiddenError,
-  ShareLinkSnapshotNotFoundError,
-} from "@/server/services/share-link";
+import { serverEnv } from "@/lib/env/server";
+import { requireInternalActor } from "@/server/auth";
+import { BadRequestError } from "@/server/errors";
+import { apiRoute } from "@/server/http/route";
+import { createShareLink, revokeShareLink } from "@/server/services/share-link";
 
-type RouteContext = { params: Promise<{ snapshotId: string }> };
+type Ctx = { params: Promise<{ snapshotId: string }> };
 
-export async function POST(req: NextRequest, { params }: RouteContext) {
-  try {
+/** Prefer the configured public URL: behind proxies/Docker the request origin can be internal. */
+function publicOrigin(request: Request) {
+  return (serverEnv.NEXT_PUBLIC_APP_URL ?? new URL(request.url).origin).replace(
+    /\/$/,
+    "",
+  );
+}
+
+export const POST = apiRoute<Ctx>(
+  "api.snapshots.share.post",
+  async (request, { params }) => {
     const actor = await requireInternalActor();
     const { snapshotId } = await params;
 
@@ -24,65 +27,25 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
       clerkUserId: actor.clerkUserId,
     });
 
-    const origin = req.nextUrl.origin;
-    const url = `${origin}/brief/${shareLink.token}`;
+    return NextResponse.json({
+      token: shareLink.token,
+      url: `${publicOrigin(request)}/brief/${shareLink.token}`,
+    });
+  },
+  { fallbackMessage: "Failed to create the share link." },
+);
 
-    return NextResponse.json({ token: shareLink.token, url });
-  } catch (err) {
-    if (isInternalAuthorizationError(err)) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-    if (err instanceof ShareLinkSnapshotNotFoundError) {
-      return NextResponse.json(
-        { error: "Snapshot not found" },
-        { status: 404 },
-      );
-    }
-    if (err instanceof ShareLinkSnapshotForbiddenError) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-    console.error({ scope: "api.snapshots.share.post", err });
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 },
-    );
-  }
-}
-
-export async function DELETE(req: NextRequest, { params }: RouteContext) {
-  try {
+export const DELETE = apiRoute<Ctx>(
+  "api.snapshots.share.delete",
+  async (request) => {
     const actor = await requireInternalActor();
-    await params; // resolve params even though snapshotId unused here
-
-    const { searchParams } = req.nextUrl;
-    const shareLinkId = searchParams.get("shareLinkId");
-
+    const shareLinkId = new URL(request.url).searchParams.get("shareLinkId");
     if (!shareLinkId) {
-      return NextResponse.json(
-        { error: "shareLinkId query param required" },
-        { status: 400 },
-      );
+      throw new BadRequestError("shareLinkId query parameter is required.");
     }
 
     await revokeShareLink({ shareLinkId, clerkUserId: actor.clerkUserId });
     return new NextResponse(null, { status: 204 });
-  } catch (err) {
-    if (isInternalAuthorizationError(err)) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-    if (err instanceof ShareLinkNotFoundError) {
-      return NextResponse.json(
-        { error: "Share link not found" },
-        { status: 404 },
-      );
-    }
-    if (err instanceof ShareLinkSnapshotForbiddenError) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-    console.error({ scope: "api.snapshots.share.delete", err });
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 },
-    );
-  }
-}
+  },
+  { fallbackMessage: "Failed to revoke the share link." },
+);

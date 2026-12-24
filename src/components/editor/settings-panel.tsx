@@ -1,12 +1,12 @@
 "use client";
 
-import { useClerk, useUser } from "@clerk/nextjs";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useEffect, useRef } from "react";
 
 import { Icons } from "@/components/icons";
+import { useAuthActions, useCurrentUser } from "@/lib/auth/client";
 import { useIsMac } from "@/lib/hooks/use-is-mac";
 
 interface SettingsPanelProps {
@@ -151,8 +151,8 @@ function Toggle({
 
 /* ── Main panel ──────────────────────────────────────── */
 export function SettingsPanel({ onClose }: SettingsPanelProps) {
-  const { user } = useUser();
-  const { signOut, openUserProfile } = useClerk();
+  const { user } = useCurrentUser();
+  const { signOut, openAccount } = useAuthActions();
   const { resolvedTheme, setTheme } = useTheme();
   const theme = resolvedTheme ?? "dark";
   const toggleTheme = () => setTheme(theme === "dark" ? "light" : "dark");
@@ -176,23 +176,14 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
   }
 
   async function handleSignOut() {
+    if (!signOut) return;
     await signOut();
     router.push("/");
   }
 
-  const initials = user
-    ? (
-        (user.firstName?.[0] ?? "") + (user.lastName?.[0] ?? "")
-      ).toUpperCase() ||
-      user.emailAddresses[0]?.emailAddress[0]?.toUpperCase() ||
-      "?"
-    : "?";
-
-  const displayName = user
-    ? [user.firstName, user.lastName].filter(Boolean).join(" ") || "User"
-    : "Loading…";
-
-  const email = user?.emailAddresses[0]?.emailAddress ?? "";
+  const initials = user?.initials ?? "?";
+  const displayName = user?.displayName ?? "Loading…";
+  const email = user?.email ?? "";
 
   return (
     <div
@@ -285,19 +276,21 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
               </div>
             </div>
 
-            <Row icon={<Icons.Settings size={13} />} label="Manage account">
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  openUserProfile();
-                }}
-                className="text-[11px] transition-colors duration-[120ms] hover:text-[var(--fg-secondary)] focus-visible:outline-none focus-visible:underline cursor-pointer"
-                style={{ color: "var(--fg-muted)" }}
-              >
-                Open ↗
-              </button>
-            </Row>
+            {openAccount && (
+              <Row icon={<Icons.Settings size={13} />} label="Manage account">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    openAccount();
+                  }}
+                  className="text-[11px] transition-colors duration-[120ms] hover:text-[var(--fg-secondary)] focus-visible:outline-none focus-visible:underline cursor-pointer"
+                  style={{ color: "var(--fg-muted)" }}
+                >
+                  Open ↗
+                </button>
+              </Row>
+            )}
           </Section>
 
           {/* Appearance */}
@@ -363,21 +356,23 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
           </Section>
         </div>
 
-        {/* Footer — sign out */}
-        <div
-          className="px-5 py-3 border-t shrink-0"
-          style={{ borderColor: "var(--border)" }}
-        >
-          <button
-            type="button"
-            onClick={handleSignOut}
-            className="flex items-center gap-2 w-full h-8 px-3 rounded-[6px] text-[12px] font-medium transition-colors duration-[120ms] hover:bg-[var(--danger-subtle)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-ring)] cursor-pointer"
-            style={{ color: "var(--danger)" }}
+        {/* Footer — sign out (not available in local single-user mode) */}
+        {signOut && (
+          <div
+            className="px-5 py-3 border-t shrink-0"
+            style={{ borderColor: "var(--border)" }}
           >
-            <Icons.X size={12} aria-hidden="true" />
-            Sign out
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="flex items-center gap-2 w-full h-8 px-3 rounded-[6px] text-[12px] font-medium transition-colors duration-[120ms] hover:bg-[var(--danger-subtle)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-ring)] cursor-pointer"
+              style={{ color: "var(--danger)" }}
+            >
+              <Icons.X size={12} aria-hidden="true" />
+              Sign out
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

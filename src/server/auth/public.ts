@@ -23,9 +23,12 @@ const RATE_LIMIT_CONFIG: Record<
 
 export class PublicRateLimitError extends Error {
   readonly status = 429;
+  readonly code = "RATE_LIMITED";
 
   constructor(readonly retryAfterSeconds: number) {
-    super("Too many public review requests.");
+    super(
+      `Too many requests. Please wait ${Math.max(1, Math.ceil(retryAfterSeconds / 60))} minute(s) and try again.`,
+    );
     this.name = "PublicRateLimitError";
   }
 }

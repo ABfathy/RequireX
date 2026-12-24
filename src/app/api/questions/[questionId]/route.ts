@@ -2,41 +2,33 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { prisma } from "@/lib/prisma";
-import {
-  isInternalAuthorizationError,
-  requireInternalAuth,
-} from "@/server/auth/internal";
+import { requireInternalAuth } from "@/server/auth/internal";
+import { AppError, NotFoundError } from "@/server/errors";
+import { apiRoute, readJson } from "@/server/http/route";
+
+type Ctx = { params: Promise<{ questionId: string }> };
 
 const patchSchema = z.object({
-  text: z.string().min(1).max(2000),
+  text: z.string().trim().min(1).max(2000),
 });
 
-export async function PATCH(
-  request: Request,
-  { params }: { params: Promise<{ questionId: string }> },
-) {
-  try {
+export const PATCH = apiRoute<Ctx>(
+  "api.questions.patch",
+  async (request, { params }) => {
     const auth = await requireInternalAuth();
     const { questionId } = await params;
-    const body = patchSchema.parse(await request.json());
+    const body = await readJson(request, patchSchema);
 
     const question = await prisma.briefQuestion.findUnique({
       where: { id: questionId },
       select: { id: true, snapshot: { select: { createdBy: true } } },
     });
 
-    if (!question) {
-      return NextResponse.json(
-        { error: "NOT_FOUND", message: "Question not found." },
-        { status: 404 },
-      );
-    }
-
+    if (!question) throw new NotFoundError("Question");
     if (question.snapshot.createdBy !== auth.clerkUserId) {
-      return NextResponse.json(
-        { error: "FORBIDDEN", message: "Not your brief." },
-        { status: 403 },
-      );
+      throw new AppError("FORBIDDEN", "You can only edit your own briefs.", {
+        status: 403,
+      });
     }
 
     const updated = await prisma.briefQuestion.update({
@@ -46,23 +38,6 @@ export async function PATCH(
     });
 
     return NextResponse.json(updated);
-  } catch (error) {
-    if (isInternalAuthorizationError(error)) {
-      return NextResponse.json(
-        { error: error.code, message: error.message },
-        { status: error.status },
-      );
-    }
-    if (error instanceof z.ZodError) {
-      return NextResponse.json(
-        { error: "INVALID_REQUEST", message: "Invalid body." },
-        { status: 400 },
-      );
-    }
-    console.error({ scope: "api.questions.patch", error });
-    return NextResponse.json(
-      { error: "UPDATE_FAILED", message: "Failed to update question." },
-      { status: 500 },
-    );
-  }
-}
+  },
+  { fallbackMessage: "Failed to update the question." },
+);

@@ -13,7 +13,7 @@ vi.mock("@/lib/prisma", () => ({
   },
 }));
 
-vi.mock("@/server/services/google-genai", () => ({
+vi.mock("@/server/services/ai-generation", () => ({
   extractJson: (raw: string) => JSON.parse(raw),
   generateFinalizedDocumentFromBriefs: vi.fn(),
   generateFinalizedDocumentRevision: vi.fn(),
@@ -22,15 +22,15 @@ vi.mock("@/server/services/google-genai", () => ({
 
 import { prisma } from "@/lib/prisma";
 import {
+  generateFinalizedDocumentFromBriefs,
+  generateFinalizedDocumentRevision,
+  generateFinalizedDocumentStreamFromBriefs,
+} from "@/server/services/ai-generation";
+import {
   createFinalizedDocument,
   createFinalizedDocumentStream,
   reviseFinalizedDocumentFromFeedback,
 } from "@/server/services/finalized-documents";
-import {
-  generateFinalizedDocumentFromBriefs,
-  generateFinalizedDocumentRevision,
-  generateFinalizedDocumentStreamFromBriefs,
-} from "@/server/services/google-genai";
 
 const mockPrisma = prisma as unknown as {
   intakeSession: {

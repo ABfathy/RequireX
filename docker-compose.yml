@@ -1,0 +1,85 @@
+# RequireX — fully local stack.
+#
+#   cp env.example .env      # add OPENROUTER_API_KEY or GEMINI_API_KEY
+#   docker compose up --build
+#   open http://localhost:3000
+#
+# Just the database (for `pnpm dev` on the host):
+#   docker compose up -d db
+#
+# With the Inngest dev server (BRIEF_GENERATION_ASYNC=1):
+#   docker compose --profile inngest up --build
+
+name: requirex
+
+x-database-url: &database-url postgresql://requirex:requirex@db:5432/requirex
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: requirex
+      POSTGRES_PASSWORD: requirex
+      POSTGRES_DB: requirex
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U requirex -d requirex"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  migrate:
+    build:
+      context: .
+      target: migrate
+    environment:
+      DATABASE_URL: *database-url
+      DIRECT_URL: *database-url
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  app:
+    build:
+      context: .
+      target: runner
+      args:
+        NEXT_PUBLIC_AUTH_MODE: ${NEXT_PUBLIC_AUTH_MODE:-local}
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3000}
+        NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:-}
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: *database-url
+      DIRECT_URL: *database-url
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-local}
+      LOCAL_STORAGE_DIR: /app/.data/uploads
+      # Only used with the `inngest` profile.
+      INNGEST_DEV: ${INNGEST_DEV_URL:-http://inngest:8288}
+    ports:
+      - "${APP_PORT:-3000}:3000"
+    volumes:
+      - uploads:/app/.data/uploads
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  inngest:
+    profiles: ["inngest"]
+    image: inngest/inngest:latest
+    command: inngest dev -u http://app:3000/api/inngest
+    ports:
+      - "8288:8288"
+    depends_on:
+      - app
+
+volumes:
+  pgdata:
+  uploads:

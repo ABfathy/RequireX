@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
+  requireSessionAccess: vi.fn(),
   requireInternalAuth: vi.fn(),
   runBriefRevision: vi.fn(),
   reviseFinalizedDocumentFromFeedback: vi.fn(),
@@ -15,6 +16,10 @@ vi.mock("@/server/auth/internal", () => ({
   isInternalAuthorizationError: vi.fn(() => false),
 }));
 
+vi.mock("@/server/auth/access", () => ({
+  requireSessionAccess: mocks.requireSessionAccess,
+}));
+
 vi.mock("@/server/services/brief-revision", () => ({
   BriefPipelineError: class BriefPipelineError extends Error {},
   runBriefRevision: mocks.runBriefRevision,
@@ -25,7 +30,8 @@ vi.mock("@/server/services/finalized-documents", () => ({
     status = 400;
     code = "FINALIZED_DOCUMENT_FAILED";
   },
-  reviseFinalizedDocumentFromFeedback: mocks.reviseFinalizedDocumentFromFeedback,
+  reviseFinalizedDocumentFromFeedback:
+    mocks.reviseFinalizedDocumentFromFeedback,
 }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -50,6 +56,10 @@ describe("feedback regenerate route", () => {
     mocks.requireInternalAuth.mockResolvedValue({
       clerkUserId: "user_123",
       clerkSessionId: "sess_123",
+    });
+    mocks.requireSessionAccess.mockResolvedValue({
+      id: "session_1",
+      projectId: "project_1",
     });
     mocks.briefSnapshotFindFirst.mockResolvedValue({
       id: "snapshot_1",

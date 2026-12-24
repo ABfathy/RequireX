@@ -1,11 +1,16 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import {
-  isInternalAuthorizationError,
-  requireInternalAuth,
-} from "@/server/auth/internal";
-import { runBriefRevisionStream } from "@/server/services/brief-revision";
+  requireSessionAccess,
+  requireSnapshotAccess,
+} from "@/server/auth/access";
+import { requireInternalAuth } from "@/server/auth/internal";
+import { NotFoundError, toStreamError } from "@/server/errors";
+import { apiRoute, readJson, sseResponse } from "@/server/http/route";
+import {
+  runBriefRevisionStream,
+  type StreamEvent,
+} from "@/server/services/brief-revision";
 
 const reviseRequestSchema = z.object({
   sessionId: z.string().uuid(),
@@ -15,19 +20,23 @@ const reviseRequestSchema = z.object({
   selectedItemId: z.string().uuid().optional(),
 });
 
-export async function POST(request: Request) {
-  try {
+export const POST = apiRoute(
+  "api.revise",
+  async (request) => {
     const auth = await requireInternalAuth();
-    const body = reviseRequestSchema.parse(await request.json());
+    const body = await readJson(request, reviseRequestSchema);
+    await requireSessionAccess(body.sessionId, auth.clerkUserId);
+    const snapshot = await requireSnapshotAccess(
+      body.snapshotId,
+      auth.clerkUserId,
+    );
+    if (snapshot.sessionId !== body.sessionId) {
+      throw new NotFoundError("Snapshot", "SNAPSHOT_NOT_FOUND");
+    }
 
-    const encoder = new TextEncoder();
-    const sseStream = new ReadableStream({
-      async start(controller) {
-        const send = (data: object) =>
-          controller.enqueue(
-            encoder.encode(`data: ${JSON.stringify(data)}\n\n`),
-          );
-
+    return sseResponse<StreamEvent>(
+      "api.revise.stream",
+      async (send) => {
         for await (const event of runBriefRevisionStream({
           sessionId: body.sessionId,
           snapshotId: body.snapshotId,
@@ -38,37 +47,10 @@ export async function POST(request: Request) {
         })) {
           send(event);
         }
-
-        controller.close();
       },
-    });
-
-    return new Response(sseStream, {
-      headers: {
-        "Content-Type": "text/event-stream",
-        "Cache-Control": "no-cache",
-        Connection: "keep-alive",
-      },
-    });
-  } catch (error) {
-    if (isInternalAuthorizationError(error)) {
-      return NextResponse.json(
-        { error: error.code, message: error.message },
-        { status: error.status },
-      );
-    }
-
-    if (error instanceof z.ZodError) {
-      return NextResponse.json(
-        { error: "INVALID_REQUEST", message: "Invalid request body." },
-        { status: 400 },
-      );
-    }
-
-    console.error({ scope: "api.revise", error });
-    return NextResponse.json(
-      { error: "REVISION_FAILED", message: "Failed to revise brief." },
-      { status: 500 },
+      (error) =>
+        toStreamError(error, "Brief revision failed. Please try again."),
     );
-  }
-}
+  },
+  { fallbackMessage: "Failed to revise the brief." },
+);

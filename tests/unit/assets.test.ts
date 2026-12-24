@@ -92,7 +92,7 @@ describe("persistTextAsset", () => {
         sessionId: "s1",
         textContent: "x".repeat(500_001),
       }),
-    ).rejects.toThrow("500000");
+    ).rejects.toThrow("500,000");
   });
 });
 

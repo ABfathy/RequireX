@@ -1,9 +1,10 @@
 import { PublicBriefView } from "@/app/brief/[shareToken]/public-brief-view";
 import type { PublicBriefViewData } from "@/server/services/public-review";
+
 import type {
-  BriefDocumentType,
   BriefClaimSection,
   BriefConfidence,
+  BriefDocumentType,
   BriefQuestionSection,
   BriefQuestionStatus,
   BriefSnapshotStatus,
@@ -102,7 +103,8 @@ const DEMO_DATA: PublicBriefViewData = {
       section: "AMBIGUITIES" as BriefQuestionSection,
       orderIndex: 1,
       text: "When two store devices modify the same inventory record while offline and then sync simultaneously, which record should take precedence — the most recent timestamp, the higher quantity, or should conflicts be flagged for manual resolution?",
-      reason: "The client specified offline sync but provided no conflict resolution strategy. This will affect data integrity for shared inventory across store clusters.",
+      reason:
+        "The client specified offline sync but provided no conflict resolution strategy. This will affect data integrity for shared inventory across store clusters.",
       status: "OPEN" as BriefQuestionStatus,
       answerText: null,
     },
@@ -111,7 +113,8 @@ const DEMO_DATA: PublicBriefViewData = {
       section: "AMBIGUITIES" as BriefQuestionSection,
       orderIndex: 2,
       text: "For multi-store inventory, does each store maintain its own independent stock count, or is there a shared pool that individual locations draw from?",
-      reason: "The voice note and WhatsApp summary reference both 'store inventory' and 'central warehouse stock' without distinguishing whether these are separate ledgers or the same pool.",
+      reason:
+        "The voice note and WhatsApp summary reference both 'store inventory' and 'central warehouse stock' without distinguishing whether these are separate ledgers or the same pool.",
       status: "OPEN" as BriefQuestionStatus,
       answerText: null,
     },
@@ -120,7 +123,8 @@ const DEMO_DATA: PublicBriefViewData = {
       section: "FOLLOW_UP_QUESTIONS" as BriefQuestionSection,
       orderIndex: 3,
       text: "Beyond PDF and CSV, are there specific BI tools (Power BI, Tableau, Google Looker) that regional managers currently use that the export format should be compatible with?",
-      reason: "The requirements deck mentions report exports but does not specify integration targets. Supporting a native connector vs. CSV export is a significant scope difference.",
+      reason:
+        "The requirements deck mentions report exports but does not specify integration targets. Supporting a native connector vs. CSV export is a significant scope difference.",
       status: "OPEN" as BriefQuestionStatus,
       answerText: null,
     },
@@ -153,7 +157,8 @@ const DEMO_DATA: PublicBriefViewData = {
     {
       id: "demo-rev-1",
       type: "GENERATED" as RevisionEventType,
-      summary: "Initial brief generated from WhatsApp summary, requirements deck, voice note, and spreadsheet screenshot.",
+      summary:
+        "Initial brief generated from WhatsApp summary, requirements deck, voice note, and spreadsheet screenshot.",
       createdAt: new Date("2026-05-13T14:00:00Z"),
       snapshotVersion: 1,
       snapshotDocumentType: "GENERATED_BRIEF" as BriefDocumentType,
@@ -161,7 +166,8 @@ const DEMO_DATA: PublicBriefViewData = {
     {
       id: "demo-rev-2",
       type: "REGENERATED" as RevisionEventType,
-      summary: "Regenerated with updated voice note transcript — expanded offline mode requirements and added SLA target.",
+      summary:
+        "Regenerated with updated voice note transcript — expanded offline mode requirements and added SLA target.",
       createdAt: new Date("2026-05-14T09:00:00Z"),
       snapshotVersion: 2,
       snapshotDocumentType: "GENERATED_BRIEF" as BriefDocumentType,
@@ -169,7 +175,8 @@ const DEMO_DATA: PublicBriefViewData = {
     {
       id: "demo-rev-3",
       type: "CLIENT_COMMENT_ADDED" as RevisionEventType,
-      summary: "James Okafor commented on Functional Requirements — offline mode is P0.",
+      summary:
+        "James Okafor commented on Functional Requirements — offline mode is P0.",
       createdAt: new Date("2026-05-14T10:30:00Z"),
       snapshotVersion: null,
       snapshotDocumentType: null,
@@ -192,7 +199,8 @@ const DEMO_DATA: PublicBriefViewData = {
     F --> H[Dispatch to Supplier]
     H --> I[Delivery Tracked]
     I --> J([Stock Updated])`,
-      description: "End-to-end order lifecycle from creation through approval and dispatch, including the offline queue path.",
+      description:
+        "End-to-end order lifecycle from creation through approval and dispatch, including the offline queue path.",
       createdAt: new Date("2026-05-14T09:00:00Z"),
     },
   ],

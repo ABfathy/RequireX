@@ -7,6 +7,7 @@ import { ClientDoc } from "@/components/brief/client-doc";
 import { ClientHeader } from "@/components/brief/client-header";
 import { RevisionPanel } from "@/components/brief/revision-panel";
 import { MermaidDiagram } from "@/components/diagram/mermaid-diagram";
+import { errorMessage, readApiError } from "@/lib/api-client";
 import { useMounted } from "@/lib/hooks/use-mounted";
 import { cn } from "@/lib/utils";
 import type { PublicBriefViewData } from "@/server/services/public-review";
@@ -18,25 +19,17 @@ import {
   revisionToRevision,
 } from "./_lib/adapters";
 
-function mapApiError(status: number, fallback?: string): string {
-  switch (status) {
-    case 404:
-      return "This review link is invalid or has expired.";
-    case 409:
-      return "This brief is no longer open for review.";
-    case 429:
-      return "Too many attempts — please wait a moment and try again.";
-    default:
-      return fallback ?? "Something went wrong. Please try again.";
-  }
-}
+const GENERIC_ERROR = "Something went wrong. Please try again.";
 
 interface PublicBriefViewProps {
   data: PublicBriefViewData;
   isDemo?: boolean;
 }
 
-export function PublicBriefView({ data, isDemo = false }: PublicBriefViewProps) {
+export function PublicBriefView({
+  data,
+  isDemo = false,
+}: PublicBriefViewProps) {
   const {
     shareToken,
     snapshot,
@@ -113,17 +106,7 @@ export function PublicBriefView({ data, isDemo = false }: PublicBriefViewProps) 
       body: JSON.stringify(payload),
     });
 
-    if (!res.ok) {
-      let serverMessage: string | undefined;
-      try {
-        const data = await res.json();
-        serverMessage =
-          typeof data?.error === "string" ? data.error : undefined;
-      } catch {
-        // ignore parse errors
-      }
-      throw mapApiError(res.status, serverMessage);
-    }
+    if (!res.ok) throw await readApiError(res, GENERIC_ERROR);
   };
 
   const submitAnswer = async (
@@ -137,17 +120,7 @@ export function PublicBriefView({ data, isDemo = false }: PublicBriefViewProps) 
       body: JSON.stringify({ questionId, body }),
     });
 
-    if (!res.ok) {
-      let serverMessage: string | undefined;
-      try {
-        const data = await res.json();
-        serverMessage =
-          typeof data?.error === "string" ? data.error : undefined;
-      } catch {
-        // ignore parse errors
-      }
-      throw mapApiError(res.status, serverMessage);
-    }
+    if (!res.ok) throw await readApiError(res, GENERIC_ERROR);
 
     setAnsweredIds((prev) => new Set([...prev, questionId]));
     setAnsweredTexts((prev) => new Map([...prev, [questionId, body]]));
@@ -303,24 +276,14 @@ ${bodyHtml}
         body: JSON.stringify({}),
       });
 
-      if (!res.ok) {
-        let serverMessage: string | undefined;
-        try {
-          const jsonData = await res.json();
-          serverMessage =
-            typeof jsonData?.error === "string" ? jsonData.error : undefined;
-        } catch {
-          // ignore parse errors
-        }
-        throw new Error(mapApiError(res.status, serverMessage));
-      }
+      if (!res.ok) throw await readApiError(res, GENERIC_ERROR);
 
       const jsonData = await res.json();
       if (jsonData.snapshot?.status === "CONFIRMED") {
         setIsConfirmed(true);
       }
     } catch (err) {
-      setConfirmError(err instanceof Error ? err.message : mapApiError(500));
+      setConfirmError(errorMessage(err, GENERIC_ERROR));
     } finally {
       setIsConfirming(false);
     }

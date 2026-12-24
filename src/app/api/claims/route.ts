@@ -2,10 +2,9 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { prisma } from "@/lib/prisma";
-import {
-  isInternalAuthorizationError,
-  requireInternalAuth,
-} from "@/server/auth/internal";
+import { requireInternalAuth } from "@/server/auth/internal";
+import { AppError, NotFoundError } from "@/server/errors";
+import { apiRoute, readJson } from "@/server/http/route";
 
 import { BriefClaimSection } from "../../../../generated/prisma/client";
 
@@ -16,10 +15,13 @@ const postSchema = z.object({
   text: z.string().min(1).max(2000),
 });
 
-export async function POST(request: Request) {
-  try {
+type Ctx = { params: Promise<Record<string, string>> };
+
+export const POST = apiRoute<Ctx>(
+  "api.claims.post",
+  async (request) => {
     const auth = await requireInternalAuth();
-    const body = postSchema.parse(await request.json());
+    const body = await readJson(request, postSchema);
 
     const snapshot = await prisma.briefSnapshot.findUnique({
       where: { id: body.snapshotId },
@@ -27,17 +29,13 @@ export async function POST(request: Request) {
     });
 
     if (!snapshot) {
-      return NextResponse.json(
-        { error: "NOT_FOUND", message: "Snapshot not found." },
-        { status: 404 },
-      );
+      throw new NotFoundError("Snapshot", "SNAPSHOT_NOT_FOUND");
     }
 
     if (snapshot.createdBy !== auth.clerkUserId) {
-      return NextResponse.json(
-        { error: "FORBIDDEN", message: "Not your brief." },
-        { status: 403 },
-      );
+      throw new AppError("FORBIDDEN", "You can only edit your own briefs.", {
+        status: 403,
+      });
     }
 
     const claim = await prisma.$transaction(async (tx) => {
@@ -79,23 +77,6 @@ export async function POST(request: Request) {
     });
 
     return NextResponse.json(claim, { status: 201 });
-  } catch (error) {
-    if (isInternalAuthorizationError(error)) {
-      return NextResponse.json(
-        { error: error.code, message: error.message },
-        { status: error.status },
-      );
-    }
-    if (error instanceof z.ZodError) {
-      return NextResponse.json(
-        { error: "INVALID_REQUEST", message: "Invalid body." },
-        { status: 400 },
-      );
-    }
-    console.error({ scope: "api.claims.post", error });
-    return NextResponse.json(
-      { error: "CREATE_FAILED", message: "Failed to create claim." },
-      { status: 500 },
-    );
-  }
-}
+  },
+  { fallbackMessage: "Failed to add the requirement." },
+);

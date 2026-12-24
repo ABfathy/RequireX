@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { AppError } from "@/server/errors";
 import {
   assertCommentSnapshotConsistency,
   assertFollowUpAnswerConsistency,
@@ -73,23 +74,31 @@ type ClientAttribution = {
   authorName: string | null;
 };
 
-export class PublicShareLinkNotFoundError extends Error {
+export class PublicShareLinkNotFoundError extends AppError {
   constructor() {
-    super("Public brief link not found.");
+    super(
+      "SHARE_LINK_NOT_FOUND",
+      "This review link is invalid or has been revoked.",
+      { status: 404 },
+    );
     this.name = "PublicShareLinkNotFoundError";
   }
 }
 
-export class PublicReviewReadOnlyError extends Error {
+export class PublicReviewReadOnlyError extends AppError {
   constructor(status: BriefSnapshotStatus) {
-    super(`Snapshot is read-only for public review: ${status}`);
+    super(
+      "BRIEF_READ_ONLY",
+      "This brief has already been confirmed and can no longer be changed.",
+      { status: 409, details: { snapshotStatus: status } },
+    );
     this.name = "PublicReviewReadOnlyError";
   }
 }
 
-export class PublicReviewValidationError extends Error {
+export class PublicReviewValidationError extends AppError {
   constructor(message: string) {
-    super(message);
+    super("INVALID_REQUEST", message, { status: 400 });
     this.name = "PublicReviewValidationError";
   }
 }

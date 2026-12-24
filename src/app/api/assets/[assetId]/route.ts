@@ -1,24 +1,21 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 
 import { prisma } from "@/lib/prisma";
-import {
-  isInternalAuthorizationError,
-  requireInternalAuth,
-} from "@/server/auth";
-import {
-  AssetDeleteForbiddenError,
-  AssetNotFoundError,
-  deleteAsset,
-  updateAssetLabel,
-} from "@/server/services/assets";
+import { requireInternalAuth } from "@/server/auth";
+import { requireAssetAccess } from "@/server/auth/access";
+import { NotFoundError } from "@/server/errors";
+import { apiRoute, readJson } from "@/server/http/route";
+import { deleteAsset, updateAssetLabel } from "@/server/services/assets";
 import { UpdateLabelInputSchema } from "@/server/validators/assets";
 
-type RouteContext = { params: Promise<{ assetId: string }> };
+type Ctx = { params: Promise<{ assetId: string }> };
 
-export async function GET(_req: NextRequest, { params }: RouteContext) {
-  try {
-    await requireInternalAuth();
+export const GET = apiRoute<Ctx>(
+  "api.assets.get",
+  async (_req, { params }) => {
+    const auth = await requireInternalAuth();
     const { assetId } = await params;
+    await requireAssetAccess(assetId, auth.clerkUserId);
     const asset = await prisma.sourceAsset.findUnique({
       where: { id: assetId },
       select: {
@@ -30,69 +27,36 @@ export async function GET(_req: NextRequest, { params }: RouteContext) {
       },
     });
     if (!asset) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
+      throw new NotFoundError("Source", "ASSET_NOT_FOUND");
     }
     return NextResponse.json({ asset });
-  } catch (err) {
-    if (isInternalAuthorizationError(err)) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 },
-    );
-  }
-}
+  },
+  { fallbackMessage: "Failed to update the source." },
+);
 
-export async function DELETE(_req: NextRequest, { params }: RouteContext) {
-  try {
-    await requireInternalAuth();
+export const DELETE = apiRoute<Ctx>(
+  "api.assets.delete",
+  async (_req, { params }) => {
+    const auth = await requireInternalAuth();
     const { assetId } = await params;
+    await requireAssetAccess(assetId, auth.clerkUserId);
     await deleteAsset(assetId);
     return new NextResponse(null, { status: 204 });
-  } catch (err) {
-    if (isInternalAuthorizationError(err)) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-    if (err instanceof AssetNotFoundError) {
-      return NextResponse.json({ error: "Asset not found" }, { status: 404 });
-    }
-    if (err instanceof AssetDeleteForbiddenError) {
-      return NextResponse.json({ error: err.message }, { status: 409 });
-    }
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 },
-    );
-  }
-}
+  },
+  { fallbackMessage: "Failed to update the source." },
+);
 
-export async function PATCH(req: NextRequest, { params }: RouteContext) {
-  try {
-    await requireInternalAuth();
+export const PATCH = apiRoute<Ctx>(
+  "api.assets.patch",
+  async (req, { params }) => {
+    const auth = await requireInternalAuth();
     const { assetId } = await params;
+    await requireAssetAccess(assetId, auth.clerkUserId);
 
-    const body = await req.json();
-    const parsed = UpdateLabelInputSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: "Invalid request", issues: parsed.error.issues },
-        { status: 400 },
-      );
-    }
+    const parsed = { data: await readJson(req, UpdateLabelInputSchema) };
 
     const asset = await updateAssetLabel(assetId, parsed.data.displayLabel);
     return NextResponse.json({ asset });
-  } catch (err) {
-    if (isInternalAuthorizationError(err)) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-    if (err instanceof AssetNotFoundError) {
-      return NextResponse.json({ error: "Asset not found" }, { status: 404 });
-    }
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 },
-    );
-  }
-}
+  },
+  { fallbackMessage: "Failed to update the source." },
+);

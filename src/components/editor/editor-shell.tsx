@@ -2,8 +2,23 @@
 
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
+import { Icons } from "@/components/icons";
+import {
+  apiFetch,
+  apiJson,
+  errorMessage,
+  jsonBody,
+  NETWORK_ERROR_MESSAGE,
+  readApiError,
+} from "@/lib/api-client";
 import { useIsMobile } from "@/lib/hooks/use-is-mobile";
 import { useMounted } from "@/lib/hooks/use-mounted";
 import { usePersistentState } from "@/lib/hooks/use-persistent-state";
@@ -11,9 +26,9 @@ import { diffLines, type LineDiffRow } from "@/lib/line-diff";
 import { StreamingBriefParser } from "@/lib/streaming-brief-parser";
 import { useUploadThing } from "@/lib/uploadthing-client";
 
-import { Icons } from "@/components/icons";
 import { CommandPalette } from "./command-palette";
 import { ComparisonView } from "./comparison-view";
+import type { DiagramActions, DiagramItem } from "./diagrams-shell";
 import {
   type AppState,
   DIAGRAMS_TAB_ID,
@@ -96,6 +111,8 @@ interface EditorShellProps {
   initialSnapshotId?: string | null;
   isDemo?: boolean;
   initialDocumentType?: DocumentType | null;
+  /** "local" uploads go to /api/sessions/:id/uploads; otherwise UploadThing. */
+  uploadDriver?: "uploadthing" | "local";
 }
 
 interface CacheEntry {
@@ -223,7 +240,12 @@ async function readSseStream(
     buf = parts.pop() ?? "";
     for (const part of parts) {
       if (!part.startsWith("data: ")) continue;
-      const evt = JSON.parse(part.slice(6)) as SseEvent;
+      let evt: SseEvent;
+      try {
+        evt = JSON.parse(part.slice(6)) as SseEvent;
+      } catch {
+        continue; // ignore malformed/partial frames
+      }
       if (evt.type === "start") {
         if (evt.jobId) onJobId?.(evt.jobId);
       } else if (evt.type === "token") {
@@ -258,7 +280,9 @@ async function readSseStream(
   if (snapshot.length > 0) onLines(snapshot);
 
   if (!completeResult)
-    throw new Error("Stream ended without a complete event.");
+    throw new Error(
+      "The connection closed before generation finished. Please try again.",
+    );
   return completeResult;
 }
 
@@ -324,6 +348,7 @@ export function EditorShell({
   initialSnapshotId = null,
   isDemo = false,
   initialDocumentType = null,
+  uploadDriver = "uploadthing",
 }: EditorShellProps) {
   const router = useRouter();
   const [projects, setProjects] = useState<ProjectListItem[]>(initialProjects);
@@ -360,7 +385,9 @@ export function EditorShell({
   const feedbackPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [newFeedbackCount, setNewFeedbackCount] = useState(0);
   const [hasPendingFeedback, setHasPendingFeedback] = useState(false);
-  const [pendingFeedbackSnapshotId, setPendingFeedbackSnapshotId] = useState<string | null>(null);
+  const [pendingFeedbackSnapshotId, setPendingFeedbackSnapshotId] = useState<
+    string | null
+  >(null);
   const dismissedPendingSnapshotIdRef = useRef<string | null>(null);
   const latestSnapshotIdRef = useRef<string | null>(initialSnapshotId ?? null);
   const previousSessionIdRef = useRef<string | null>(
@@ -394,7 +421,9 @@ export function EditorShell({
   const [comparisonTabs, setComparisonTabs] = useState<ComparisonTab[]>([]);
   const [feedbackTabs, setFeedbackTabs] = useState<WorkspaceFeedbackTab[]>([]);
   const [activeWorkspaceTab, setActiveWorkspaceTab] = useState(DRAFT_TAB_ID);
-  const [regeneratedSnapshotIds, setRegeneratedSnapshotIds] = useState<Set<string>>(new Set());
+  const [regeneratedSnapshotIds, setRegeneratedSnapshotIds] = useState<
+    Set<string>
+  >(new Set());
 
   const [activeProjectId, setActiveProjectId] = useState<string | null>(
     initialActiveProjectId,
@@ -484,11 +513,11 @@ export function EditorShell({
     if (!sessionId) return;
     setSourcesError(undefined);
     try {
-      const res = await fetch(`/api/sessions/${sessionId}/assets`, {
-        cache: "no-store",
-      });
-      if (!res.ok) throw new Error(`Failed (${res.status})`);
-      const data: { assets: ApiAsset[] } = await res.json();
+      const data = await apiJson<{ assets: ApiAsset[] }>(
+        `/api/sessions/${sessionId}/assets`,
+        { cache: "no-store" },
+        "Could not load sources.",
+      );
       const fresh = data.assets.map(assetToSource);
       setSources(fresh);
       if (activeProjectId) {
@@ -498,29 +527,55 @@ export function EditorShell({
           return next;
         });
       }
-    } catch {
-      setSourcesError("Could not load sources.");
+    } catch (error) {
+      setSourcesError(errorMessage(error, "Could not load sources."));
     }
   }, [sessionId, activeProjectId, session]);
 
+  const uploadErrorRef = useRef<string | null>(null);
   const { startUpload, isUploading } = useUploadThing("mixedUploader", {
-    onClientUploadComplete: () => {
-      void refreshSources();
-    },
     onUploadError: (err: { message?: string }) => {
-      setSourcesError(err?.message ?? "Upload failed.");
+      uploadErrorRef.current = err?.message ?? null;
     },
   });
+  const [localUploading, setLocalUploading] = useState(false);
+
+  /** Upload binary sources with whichever storage the server is using. */
+  const uploadSourceFiles = useCallback(
+    async (files: File[]) => {
+      if (!sessionId) return;
+      if (uploadDriver === "local") {
+        const form = new FormData();
+        for (const file of files) form.append("files", file);
+        setLocalUploading(true);
+        try {
+          await apiFetch(
+            `/api/sessions/${sessionId}/uploads`,
+            { method: "POST", body: form },
+            "Upload failed.",
+          );
+        } finally {
+          setLocalUploading(false);
+        }
+        return;
+      }
+      uploadErrorRef.current = null;
+      const result = await startUpload(files, { sessionId });
+      if (!result) {
+        throw new Error(uploadErrorRef.current ?? "Upload failed.");
+      }
+    },
+    [sessionId, uploadDriver, startUpload],
+  );
 
   const handleSubmitText = useCallback(
     async (text: string) => {
       if (!sessionId) return;
-      const res = await fetch(`/api/sessions/${sessionId}/assets`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ textContent: text }),
-      });
-      if (!res.ok) throw new Error("Failed to save text source");
+      await apiFetch(
+        `/api/sessions/${sessionId}/assets`,
+        jsonBody("POST", { textContent: text }),
+        "Failed to save the text source.",
+      );
       await refreshSources();
     },
     [sessionId, refreshSources],
@@ -538,8 +593,10 @@ export function EditorShell({
           return next;
         });
       }
-      const res = await fetch(`/api/assets/${id}`, { method: "DELETE" });
-      if (!res.ok) {
+      const res = await fetch(`/api/assets/${id}`, { method: "DELETE" }).catch(
+        () => null,
+      );
+      if (!res?.ok) {
         setSources(prev);
         if (activeProjectId) {
           setProjectCache((cache) => {
@@ -549,9 +606,9 @@ export function EditorShell({
           });
         }
         setSourcesError(
-          res.status === 409
-            ? "Cannot delete a processed source."
-            : "Delete failed.",
+          res
+            ? (await readApiError(res, "Delete failed.")).message
+            : NETWORK_ERROR_MESSAGE,
         );
       }
     },
@@ -570,12 +627,11 @@ export function EditorShell({
           return next;
         });
       }
-      const res = await fetch(`/api/assets/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ displayLabel: label }),
-      });
-      if (!res.ok) {
+      const res = await fetch(
+        `/api/assets/${id}`,
+        jsonBody("PATCH", { displayLabel: label }),
+      ).catch(() => null);
+      if (!res?.ok) {
         setSources(prev);
         if (activeProjectId) {
           setProjectCache((cache) => {
@@ -584,7 +640,11 @@ export function EditorShell({
             return next;
           });
         }
-        setSourcesError("Rename failed.");
+        setSourcesError(
+          res
+            ? (await readApiError(res, "Rename failed.")).message
+            : NETWORK_ERROR_MESSAGE,
+        );
       }
     },
     [sources, activeProjectId, session],
@@ -606,12 +666,11 @@ export function EditorShell({
         await Promise.all(
           txtFiles.map(async (f) => {
             const text = await f.text();
-            const res = await fetch(`/api/sessions/${sessionId}/assets`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ textContent: text, displayLabel: f.name }),
-            });
-            if (!res.ok) throw new Error("Failed to save text file");
+            await apiFetch(
+              `/api/sessions/${sessionId}/assets`,
+              jsonBody("POST", { textContent: text, displayLabel: f.name }),
+              `Failed to save "${f.name}".`,
+            );
           }),
         );
 
@@ -620,17 +679,18 @@ export function EditorShell({
         }
 
         if (uploadable.length > 0) {
-          await startUpload(uploadable, { sessionId });
+          await uploadSourceFiles(uploadable);
         }
 
         await refreshSources();
-      } catch {
-        setSourcesError("Upload failed.");
+      } catch (error) {
+        await refreshSources();
+        setSourcesError(errorMessage(error, "Upload failed."));
       } finally {
         setSourcesLoading(false);
       }
     },
-    [sessionId, startUpload, refreshSources],
+    [sessionId, uploadSourceFiles, refreshSources],
   );
 
   const loadRevisions = useCallback(async (sid: string, silent = false) => {
@@ -727,7 +787,10 @@ export function EditorShell({
       // Pending-feedback summary is source of truth for the banner + badges.
       // It reflects BriefComment/FollowUpAnswer rows with reviewStatus=PENDING,
       // so it stays true across reloads until the editor reviews each item.
-      const pending = data.pendingFeedback ?? { count: 0, latestSnapshotId: null };
+      const pending = data.pendingFeedback ?? {
+        count: 0,
+        latestSnapshotId: null,
+      };
       const latestSnapshotForFeedback =
         pending.latestSnapshotId ??
         [...allRevisions]
@@ -747,7 +810,9 @@ export function EditorShell({
         // Top banner stays dismissed for the same pending batch (same latest
         // snapshot id). A new snapshot or a count growing past the dismissed
         // snapshot's batch surfaces the banner again.
-        if (dismissedPendingSnapshotIdRef.current !== latestSnapshotForFeedback) {
+        if (
+          dismissedPendingSnapshotIdRef.current !== latestSnapshotForFeedback
+        ) {
           setHasPendingFeedback(true);
         }
       } else {
@@ -838,13 +903,7 @@ export function EditorShell({
 
       if (!res.ok) {
         clearInterval(phaseInterval);
-        const payload = (await res.json().catch(() => null)) as {
-          error?: string;
-          message?: string;
-        } | null;
-        throw new Error(
-          payload?.message ?? payload?.error ?? "Failed to generate brief.",
-        );
+        throw await readApiError(res, "Failed to generate brief.");
       }
 
       let newSnapshotId: string | null = null;
@@ -898,9 +957,7 @@ export function EditorShell({
       clearInterval(phaseInterval);
       stopJobPoll();
       setExtractStatus("failed");
-      setGenerationError(
-        error instanceof Error ? error.message : "Failed to generate brief.",
-      );
+      setGenerationError(errorMessage(error, "Failed to generate brief."));
       setStreamingLines(null);
     } finally {
       setGenerating(false);
@@ -947,15 +1004,7 @@ export function EditorShell({
 
       if (!res.ok) {
         clearInterval(phaseInterval);
-        const payload = (await res.json().catch(() => null)) as {
-          error?: string;
-          message?: string;
-        } | null;
-        throw new Error(
-          payload?.message ??
-            payload?.error ??
-            "Failed to create finalized document.",
-        );
+        throw await readApiError(res, "Failed to create finalized document.");
       }
 
       let result: {
@@ -1042,9 +1091,7 @@ export function EditorShell({
       clearInterval(phaseInterval);
       setExtractStatus("failed");
       setGenerationError(
-        error instanceof Error
-          ? error.message
-          : "Failed to create finalized document.",
+        errorMessage(error, "Failed to create finalized document."),
       );
       setStreamingLines(null);
     } finally {
@@ -1083,13 +1130,7 @@ export function EditorShell({
         });
 
         if (!res.ok) {
-          const payload = (await res.json().catch(() => null)) as {
-            error?: string;
-            message?: string;
-          } | null;
-          throw new Error(
-            payload?.message ?? payload?.error ?? "Failed to revise brief.",
-          );
+          throw await readApiError(res, "Failed to revise brief.");
         }
 
         let newSnapshotId: string;
@@ -1115,9 +1156,7 @@ export function EditorShell({
         await loadRevisions(sessionId);
         router.refresh();
       } catch (error) {
-        setGenerationError(
-          error instanceof Error ? error.message : "Failed to revise brief.",
-        );
+        setGenerationError(errorMessage(error, "Failed to revise brief."));
       } finally {
         setRevising(false);
       }
@@ -1150,33 +1189,68 @@ export function EditorShell({
           }),
         });
         if (!res.ok) {
-          const payload = (await res.json().catch(() => null)) as {
-            error?: string;
-            message?: string;
-          } | null;
-          throw new Error(
-            payload?.message && payload?.error
-              ? `${payload.message} (${payload.error})`
-              : payload?.message ?? "Failed to generate diagram.",
-          );
+          throw await readApiError(res, "Failed to generate diagram.");
         }
         const diagram =
           (await res.json()) as import("./diagrams-shell").DiagramItem;
-        setDiagrams((prev) => [diagram, ...prev]);
+        // The server keeps one diagram per (snapshot, type); drop the replaced one.
+        setDiagrams((prev) => [
+          diagram,
+          ...prev.filter(
+            (d) =>
+              !(
+                d.snapshotId === diagram.snapshotId &&
+                d.diagramType === diagram.diagramType
+              ),
+          ),
+        ]);
         setSelectedDiagramType(null);
         setActiveWorkspaceTab(DIAGRAMS_TAB_ID);
       } catch (error) {
-        setDiagramError(
-          error instanceof Error
-            ? error.message
-            : "Failed to generate diagram.",
-        );
+        setDiagramError(errorMessage(error, "Failed to generate diagram."));
       } finally {
         setRevising(false);
       }
     },
     [sessionId, currentSnapshotId, selectedDiagramType, revising],
   );
+
+  const diagramActions = useMemo<DiagramActions | undefined>(() => {
+    if (isDemo || !sessionId) return undefined;
+    const base = `/api/sessions/${sessionId}/diagrams`;
+    const replace = (updated: DiagramItem) =>
+      setDiagrams((prev) =>
+        prev.map((d) => (d.id === updated.id ? updated : d)),
+      );
+    return {
+      repair: async (id, renderError) => {
+        replace(
+          await apiJson<DiagramItem>(
+            `${base}/${id}/repair`,
+            jsonBody("POST", { renderError }),
+            "The AI couldn't fix this diagram.",
+          ),
+        );
+      },
+      update: async (id, mermaidCode) => {
+        replace(
+          await apiJson<DiagramItem>(
+            `${base}/${id}`,
+            jsonBody("PATCH", { mermaidCode }),
+            "Failed to save the diagram.",
+          ),
+        );
+      },
+      remove: async (id) => {
+        await apiFetch(
+          `${base}/${id}`,
+          { method: "DELETE" },
+          "Failed to delete the diagram.",
+        );
+        setDiagrams((prev) => prev.filter((d) => d.id !== id));
+      },
+    };
+  }, [isDemo, sessionId]);
 
   const handleSendOrDiagram = useCallback(
     async (userMessage: string, selectionText?: string) => {
@@ -1282,10 +1356,7 @@ export function EditorShell({
                 ...item,
                 status: "error",
                 rows: null,
-                error:
-                  error instanceof Error
-                    ? error.message
-                    : "Could not load comparison.",
+                error: errorMessage(error, "Could not load comparison."),
               }
             : item,
         ),
@@ -1346,60 +1417,68 @@ export function EditorShell({
     [activeWorkspaceTab],
   );
 
-  const handleFeedbackRegenerate = useCallback(async (snapshotId: string) => {
-    if (!sessionId) return;
-    setRegeneratedSnapshotIds((prev) => new Set([...prev, snapshotId]));
-    setActiveWorkspaceTab(DRAFT_TAB_ID);
-    setRevising(true);
-    setClientLines(null);
-    setGenerationError(null);
-    try {
-      const res = await fetch(`/api/sessions/${sessionId}/regenerate-from-feedback`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ snapshotId }),
-      });
-      const data = await res.json() as { ok?: boolean; snapshotId?: string; message?: string };
-      if (!res.ok) {
-        setGenerationError(data.message ?? "Regeneration failed. Please try again.");
-        return;
-      }
-      const newSnapshotId = data.snapshotId;
-      if (newSnapshotId) {
-        latestSnapshotIdRef.current = newSnapshotId;
-        setCurrentSnapshotId(newSnapshotId);
-        setViewingVersion(null);
-        const snap = await fetch(`/api/snapshots/${newSnapshotId}`, { cache: "no-store" });
-        if (snap.ok) {
-          const snapData = await snap.json() as { lines: DocLineData[]; version: number };
-          setClientLines(snapData.lines);
+  const handleFeedbackRegenerate = useCallback(
+    async (snapshotId: string) => {
+      if (!sessionId) return;
+      setRegeneratedSnapshotIds((prev) => new Set([...prev, snapshotId]));
+      setActiveWorkspaceTab(DRAFT_TAB_ID);
+      setRevising(true);
+      setClientLines(null);
+      setGenerationError(null);
+      try {
+        const data = await apiJson<{ ok?: boolean; snapshotId?: string }>(
+          `/api/sessions/${sessionId}/regenerate-from-feedback`,
+          jsonBody("POST", { snapshotId }),
+          "Regeneration failed. Please try again.",
+        );
+        const newSnapshotId = data.snapshotId;
+        if (newSnapshotId) {
+          latestSnapshotIdRef.current = newSnapshotId;
+          setCurrentSnapshotId(newSnapshotId);
+          setViewingVersion(null);
+          const snap = await fetch(`/api/snapshots/${newSnapshotId}`, {
+            cache: "no-store",
+          });
+          if (snap.ok) {
+            const snapData = (await snap.json()) as {
+              lines: DocLineData[];
+              version: number;
+            };
+            setClientLines(snapData.lines);
+          }
+          void loadRevisions(sessionId, true);
         }
-        void loadRevisions(sessionId, true);
+      } catch (error) {
+        setGenerationError(
+          errorMessage(error, "Regeneration failed. Please try again."),
+        );
+      } finally {
+        setRevising(false);
       }
-    } catch {
-      setGenerationError("Network error. Please try again.");
-    } finally {
-      setRevising(false);
-    }
-  }, [sessionId, loadRevisions]);
+    },
+    [sessionId, loadRevisions],
+  );
 
-  const handleOpenFeedbackTab = useCallback((snapshotId: string) => {
-    const id = `feedback-${snapshotId}`;
-    setFeedbackTabs((prev) => {
-      if (prev.find((t) => t.id === id)) return prev;
-      const snapshot = snapshots.find((item) => item.id === snapshotId);
-      return [
-        ...prev,
-        {
-          id,
-          snapshotId,
-          label: "Feedback",
-          documentType: snapshot?.documentType ?? null,
-        },
-      ];
-    });
-    setActiveWorkspaceTab(id);
-  }, [snapshots]);
+  const handleOpenFeedbackTab = useCallback(
+    (snapshotId: string) => {
+      const id = `feedback-${snapshotId}`;
+      setFeedbackTabs((prev) => {
+        if (prev.find((t) => t.id === id)) return prev;
+        const snapshot = snapshots.find((item) => item.id === snapshotId);
+        return [
+          ...prev,
+          {
+            id,
+            snapshotId,
+            label: "Feedback",
+            documentType: snapshot?.documentType ?? null,
+          },
+        ];
+      });
+      setActiveWorkspaceTab(id);
+    },
+    [snapshots],
+  );
 
   const handleCloseFeedbackTab = useCallback(
     (id: string) => {
@@ -1447,10 +1526,7 @@ export function EditorShell({
         body: JSON.stringify({ text: newText }),
       });
       if (!res.ok) {
-        const payload = (await res.json().catch(() => null)) as {
-          message?: string;
-        } | null;
-        throw new Error(payload?.message ?? "Failed to save edit.");
+        throw await readApiError(res, "Failed to save edit.");
       }
       // Optimistic update: patch the text in the current display lines
       setClientLines(
@@ -1603,7 +1679,7 @@ export function EditorShell({
         setSources(previousSources);
         setGenerationError(previousGenerationError);
         setSourcesError(previousSourcesError);
-        throw new Error("Failed to delete project.");
+        throw await readApiError(response, "Failed to delete the project.");
       }
 
       if (deletingActive) {
@@ -1926,7 +2002,8 @@ ${lines
           className="flex items-center justify-between px-4 py-2 shrink-0 text-[12px] max-md:flex-col max-md:items-start max-md:gap-2"
           style={{
             background: "color-mix(in srgb, var(--info) 12%, var(--surface-1))",
-            borderBottom: "1px solid color-mix(in srgb, var(--info) 30%, transparent)",
+            borderBottom:
+              "1px solid color-mix(in srgb, var(--info) 30%, transparent)",
             color: "var(--fg-secondary)",
           }}
           role="status"
@@ -1937,7 +2014,8 @@ ${lines
               className="size-[6px] rounded-full shrink-0 animate-pulse"
               style={{ background: "var(--info)" }}
             />
-            New client feedback received — review and decide what to incorporate.
+            New client feedback received — review and decide what to
+            incorporate.
           </span>
           <div className="flex items-center gap-2">
             {pendingFeedbackSnapshotId && (
@@ -1985,7 +2063,10 @@ ${lines
             : "grid-template-columns 200ms cubic-bezier(0.2, 0, 0, 1)",
         }}
       >
-        <div className="relative overflow-hidden max-md:hidden" style={{ minWidth: 0 }}>
+        <div
+          className="relative overflow-hidden max-md:hidden"
+          style={{ minWidth: 0 }}
+        >
           {sidebarOpen && (
             <ProjectSidebar
               projects={projects}
@@ -2018,7 +2099,9 @@ ${lines
           onSelectReq={handleSelectReq}
           onAddSources={() => handleOpenSources(true)}
           onAttachFiles={!isDemo && sessionId ? handleUploadFiles : undefined}
-          onGenerateBrief={!isDemo && sessionId ? handleGenerateBrief : undefined}
+          onGenerateBrief={
+            !isDemo && sessionId ? handleGenerateBrief : undefined
+          }
           onCreateFinalizedDocument={
             !isDemo && canCreateFinalizedDocument
               ? handleCreateFinalizedDocument
@@ -2053,9 +2136,14 @@ ${lines
           diagramError={diagramError}
           diagrams={diagrams}
           diagramsLoading={diagramsLoading}
-          onUpdateLine={!isDemo && currentSnapshotId ? handleUpdateLine : undefined}
+          diagramActions={diagramActions}
+          onUpdateLine={
+            !isDemo && currentSnapshotId ? handleUpdateLine : undefined
+          }
           snapshotId={currentSnapshotId}
-          onShareBrief={!isDemo && currentSnapshotId ? handleShareBrief : undefined}
+          onShareBrief={
+            !isDemo && currentSnapshotId ? handleShareBrief : undefined
+          }
           onInsertLineAfter={
             !isDemo && currentSnapshotId ? handleInsertLineAfter : undefined
           }
@@ -2083,7 +2171,10 @@ ${lines
           }}
         />
 
-        <div className="relative overflow-hidden max-md:hidden" style={{ minWidth: 0 }}>
+        <div
+          className="relative overflow-hidden max-md:hidden"
+          style={{ minWidth: 0 }}
+        >
           {rightOpen && (
             <ResizeHandle
               side="left"
@@ -2106,12 +2197,18 @@ ${lines
               }
               sessionId={session?.id}
               sources={sources}
-              sourcesLoading={sourcesLoading || isUploading}
+              sourcesLoading={sourcesLoading || isUploading || localUploading}
               sourcesError={sourcesError}
               onSubmitText={!isDemo && sessionId ? handleSubmitText : undefined}
-              onDeleteSource={!isDemo && sessionId ? handleDeleteSource : undefined}
-              onRenameSource={!isDemo && sessionId ? handleRenameSource : undefined}
-              onUploadFiles={!isDemo && sessionId ? handleUploadFiles : undefined}
+              onDeleteSource={
+                !isDemo && sessionId ? handleDeleteSource : undefined
+              }
+              onRenameSource={
+                !isDemo && sessionId ? handleRenameSource : undefined
+              }
+              onUploadFiles={
+                !isDemo && sessionId ? handleUploadFiles : undefined
+              }
               onRetrySourceLoad={refreshSources}
               onPreviewSource={setPreviewItem}
               chatMessages={chatMessages}
@@ -2154,7 +2251,9 @@ ${lines
               width: "min(85vw, 320px)",
               background: "var(--surface-1)",
               borderRight: "1px solid var(--border)",
-              transform: mobileSidebarOpen ? "translateX(0)" : "translateX(-100%)",
+              transform: mobileSidebarOpen
+                ? "translateX(0)"
+                : "translateX(-100%)",
               transition: "transform 250ms cubic-bezier(0.2, 0, 0, 1)",
               paddingTop: "env(safe-area-inset-top, 0px)",
             }}
@@ -2233,12 +2332,20 @@ ${lines
                 onTabChange={setRightTab}
                 sessionId={session?.id}
                 sources={sources}
-                sourcesLoading={sourcesLoading || isUploading}
+                sourcesLoading={sourcesLoading || isUploading || localUploading}
                 sourcesError={sourcesError}
-                onSubmitText={!isDemo && sessionId ? handleSubmitText : undefined}
-                onDeleteSource={!isDemo && sessionId ? handleDeleteSource : undefined}
-                onRenameSource={!isDemo && sessionId ? handleRenameSource : undefined}
-                onUploadFiles={!isDemo && sessionId ? handleUploadFiles : undefined}
+                onSubmitText={
+                  !isDemo && sessionId ? handleSubmitText : undefined
+                }
+                onDeleteSource={
+                  !isDemo && sessionId ? handleDeleteSource : undefined
+                }
+                onRenameSource={
+                  !isDemo && sessionId ? handleRenameSource : undefined
+                }
+                onUploadFiles={
+                  !isDemo && sessionId ? handleUploadFiles : undefined
+                }
                 onRetrySourceLoad={refreshSources}
                 onPreviewSource={setPreviewItem}
                 chatMessages={chatMessages}
@@ -2310,7 +2417,9 @@ ${lines
               onClick={() => {
                 setMobileSidebarOpen(false);
                 setRightTab("revisions");
-                setMobileRightOpen((p) => (rightTab === "revisions" ? !p : true));
+                setMobileRightOpen((p) =>
+                  rightTab === "revisions" ? !p : true,
+                );
               }}
             />
             {/* Status indicator replacing the hidden StatusBar */}
@@ -2331,7 +2440,10 @@ ${lines
               />
               <span
                 className="text-[9px] leading-none"
-                style={{ color: "var(--fg-tertiary)", fontFamily: "var(--font-mono)" }}
+                style={{
+                  color: "var(--fg-tertiary)",
+                  fontFamily: "var(--font-mono)",
+                }}
               >
                 {extractStatus === "running"
                   ? "generating"
@@ -2359,7 +2471,9 @@ ${lines
             setRightOpen(true);
             setRightTab("sources");
           }}
-          onRegenerate={!isDemo && !generating ? handleGenerateBrief : undefined}
+          onRegenerate={
+            !isDemo && !generating ? handleGenerateBrief : undefined
+          }
           onViewRevisions={() => {
             setRightOpen(true);
             setRightTab("revisions");
@@ -2377,7 +2491,9 @@ ${lines
         <ShareModal
           snapshotId={currentSnapshotId}
           onClose={() => setShareModalOpen(false)}
-          onShareCreated={() => { if (sessionId) void loadRevisions(sessionId); }}
+          onShareCreated={() => {
+            if (sessionId) void loadRevisions(sessionId);
+          }}
         />
       )}
       {settingsOpen && activeProjectId && (

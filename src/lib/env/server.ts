@@ -1,38 +1,77 @@
 import { z } from "zod";
 
+const optionalString = z
+  .string()
+  .optional()
+  .transform((value) => (value?.trim() ? value.trim() : undefined));
+
+/** `FOO=` in a .env file means "unset", not an invalid enum value. */
+function optionalEnum<const T extends readonly [string, ...string[]]>(
+  values: T,
+) {
+  return z.preprocess(
+    (value) => (typeof value === "string" ? value.trim() || undefined : value),
+    z.enum(values).optional(),
+  );
+}
+
 const serverEnvSchema = z.object({
   NODE_ENV: z
     .enum(["development", "test", "production"])
     .default("development"),
-  NEXT_PUBLIC_APP_URL: z.url().optional(),
-  DATABASE_URL: z.string().optional(),
-  UPLOADTHING_TOKEN: z.string().optional(),
-  CLERK_SECRET_KEY: z.string().optional(),
-  NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: z.string().optional(),
-  GOOGLE_CLOUD_PROJECT: z.string().optional(),
-  GOOGLE_CLOUD_LOCATION: z.string().optional(),
-  GOOGLE_APPLICATION_CREDENTIALS: z.string().optional(),
-  GOOGLE_SERVICE_ACCOUNT_JSON: z.string().optional(),
-  BRIEF_GENERATION_ASYNC: z.enum(["0", "1"]).default("0"),
-  INNGEST_EVENT_KEY: z.string().optional(),
-  INNGEST_SIGNING_KEY: z.string().optional(),
+  NEXT_PUBLIC_APP_URL: z.preprocess(
+    (value) => (typeof value === "string" && value.trim() ? value : undefined),
+    z.url().optional(),
+  ),
+  DATABASE_URL: optionalString,
+
+  // Auth ("clerk" default, or "local" single-user mode)
+  NEXT_PUBLIC_AUTH_MODE: optionalEnum(["clerk", "local"]),
+  CLERK_SECRET_KEY: optionalString,
+  NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: optionalString,
+
+  // File storage — UploadThing when a token is set, otherwise local disk.
+  STORAGE_DRIVER: optionalEnum(["uploadthing", "local"]),
+  UPLOADTHING_TOKEN: optionalString,
+  LOCAL_STORAGE_DIR: optionalString,
+
+  // AI provider
+  AI_PROVIDER: optionalEnum([
+    "gemini",
+    "vertex",
+    "openrouter",
+    "openai-compatible",
+  ]),
+  AI_MODEL: optionalString,
+  AI_TRANSCRIPTION_MODEL: optionalString,
+  AI_DIAGRAM_MODEL: optionalString,
+  AI_JSON_MODE: optionalEnum(["schema", "object", "prompt"]),
+  AI_TIMEOUT_MS: z.coerce.number().int().positive().optional(),
+  AI_BASE_URL: optionalString,
+  AI_API_KEY: optionalString,
+  GEMINI_API_KEY: optionalString,
+  GOOGLE_API_KEY: optionalString,
+  OPENROUTER_API_KEY: optionalString,
+  GOOGLE_CLOUD_PROJECT: optionalString,
+  GOOGLE_CLOUD_LOCATION: optionalString,
+  GOOGLE_APPLICATION_CREDENTIALS: optionalString,
+  GOOGLE_SERVICE_ACCOUNT_JSON: optionalString,
+
+  // Background jobs
+  BRIEF_GENERATION_ASYNC: z.preprocess(
+    (value) => (typeof value === "string" ? value.trim() || undefined : value),
+    z.enum(["0", "1"]).default("0"),
+  ),
+  INNGEST_EVENT_KEY: optionalString,
+  INNGEST_SIGNING_KEY: optionalString,
 });
 
-export const serverEnv = serverEnvSchema.parse({
-  NODE_ENV: process.env.NODE_ENV,
-  NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
-  DATABASE_URL: process.env.DATABASE_URL,
-  UPLOADTHING_TOKEN: process.env.UPLOADTHING_TOKEN,
-  CLERK_SECRET_KEY: process.env.CLERK_SECRET_KEY,
-  NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY:
-    process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY,
-  GOOGLE_CLOUD_PROJECT: process.env.GOOGLE_CLOUD_PROJECT,
-  GOOGLE_CLOUD_LOCATION: process.env.GOOGLE_CLOUD_LOCATION,
-  GOOGLE_APPLICATION_CREDENTIALS: process.env.GOOGLE_APPLICATION_CREDENTIALS,
-  GOOGLE_SERVICE_ACCOUNT_JSON: process.env.GOOGLE_SERVICE_ACCOUNT_JSON,
-  BRIEF_GENERATION_ASYNC: process.env.BRIEF_GENERATION_ASYNC,
-  INNGEST_EVENT_KEY: process.env.INNGEST_EVENT_KEY,
-  INNGEST_SIGNING_KEY: process.env.INNGEST_SIGNING_KEY,
-});
+const keys = Object.keys(serverEnvSchema.shape) as Array<
+  keyof typeof serverEnvSchema.shape
+>;
+
+export const serverEnv = serverEnvSchema.parse(
+  Object.fromEntries(keys.map((key) => [key, process.env[key]])),
+);
 
 export type ServerEnv = typeof serverEnv;

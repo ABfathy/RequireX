@@ -10,7 +10,11 @@ interface ShareModalProps {
   onShareCreated?: () => void;
 }
 
-export function ShareModal({ snapshotId, onClose, onShareCreated }: ShareModalProps) {
+export function ShareModal({
+  snapshotId,
+  onClose,
+  onShareCreated,
+}: ShareModalProps) {
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [shareUrl, setShareUrl] = useState("");
   const [copied, setCopied] = useState(false);
@@ -44,7 +48,7 @@ export function ShareModal({ snapshotId, onClose, onShareCreated }: ShareModalPr
     return () => {
       cancelled = true;
     };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snapshotId]);
 
   function handleCopy() {

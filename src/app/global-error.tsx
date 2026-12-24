@@ -1,5 +1,17 @@
 "use client";
 
+/**
+ * Raw error messages can contain internals (stack-ish text, provider errors),
+ * so they're only shown in development. Production users get a friendly
+ * message plus the digest, which matches the server log entry.
+ */
+function describeError(error: Error, fallback: string) {
+  if (process.env.NODE_ENV === "development" && error.message) {
+    return error.message.slice(0, 300);
+  }
+  return fallback;
+}
+
 import "./globals.css";
 
 export default function GlobalError({
@@ -98,8 +110,10 @@ export default function GlobalError({
                 color: "var(--fg-muted)",
               }}
             >
-              {error.message?.slice(0, 200) ??
-                "The application could not recover. Please try again."}
+              {describeError(
+                error,
+                "The application could not recover. Please try again.",
+              )}
             </p>
           </div>
 

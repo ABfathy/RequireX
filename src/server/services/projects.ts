@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
-import { utapi } from "@/lib/uploadthing";
+import { AppError } from "@/server/errors";
+import { deleteStoredFiles } from "@/server/storage";
 
 import {
   Prisma,
@@ -34,16 +35,27 @@ export type BundledProject = ProjectListItem & {
   assets: ProjectAssetBundle[];
 };
 
-export class ProjectNotFoundError extends Error {
+export class ProjectNotFoundError extends AppError {
   constructor(projectId: string) {
-    super(`Project not found: ${projectId}`);
+    super("PROJECT_NOT_FOUND", "Project not found.", {
+      status: 404,
+      details: { projectId },
+    });
     this.name = "ProjectNotFoundError";
   }
 }
 
-export class ProjectUploadCleanupError extends Error {
-  constructor(message = "Failed to delete UploadThing files for project.") {
-    super(message);
+export class ProjectUploadCleanupError extends AppError {
+  constructor(internalMessage?: string) {
+    super(
+      "UPLOAD_CLEANUP_FAILED",
+      "The project's uploaded files couldn't be deleted. Please try again.",
+      {
+        status: 502,
+        expose: true,
+        details: { internalMessage: internalMessage ?? null },
+      },
+    );
     this.name = "ProjectUploadCleanupError";
   }
 }
@@ -316,7 +328,7 @@ export async function deleteProject(projectId: string, clerkUserId: string) {
 
   if (uploadThingKeys.length > 0) {
     try {
-      await utapi.deleteFiles(uploadThingKeys);
+      await deleteStoredFiles(uploadThingKeys);
     } catch (error) {
       throw new ProjectUploadCleanupError(
         error instanceof Error ? error.message : undefined,

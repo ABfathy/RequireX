@@ -3,7 +3,9 @@ import { createPrismaClient } from "../src/lib/prisma-client";
 const prisma = createPrismaClient();
 
 async function main() {
-  const userId = process.env.SEED_USER_ID ?? "user_demo_admin";
+  const localMode = process.env.NEXT_PUBLIC_AUTH_MODE === "local";
+  const userId =
+    process.env.SEED_USER_ID ?? (localMode ? "local-user" : "user_demo_admin");
 
   if (userId === "user_demo_admin") {
     console.warn(

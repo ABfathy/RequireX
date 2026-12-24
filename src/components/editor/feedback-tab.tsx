@@ -87,9 +87,11 @@ function ReviewButtons({
         disabled={disabled || status === "ACCEPTED"}
         className="flex items-center justify-center w-6 h-6 rounded transition-colors disabled:opacity-40"
         style={{
-          background: status === "ACCEPTED" ? "var(--success-subtle)" : "transparent",
+          background:
+            status === "ACCEPTED" ? "var(--success-subtle)" : "transparent",
           border: `1px solid ${status === "ACCEPTED" ? "var(--success)" : "var(--border)"}`,
-          color: status === "ACCEPTED" ? "var(--success)" : "var(--fg-tertiary)",
+          color:
+            status === "ACCEPTED" ? "var(--success)" : "var(--fg-tertiary)",
         }}
         title="Accept"
         aria-label="Accept"
@@ -101,7 +103,8 @@ function ReviewButtons({
         disabled={disabled || status === "DECLINED"}
         className="flex items-center justify-center w-6 h-6 rounded transition-colors disabled:opacity-40"
         style={{
-          background: status === "DECLINED" ? "var(--danger-subtle)" : "transparent",
+          background:
+            status === "DECLINED" ? "var(--danger-subtle)" : "transparent",
           border: `1px solid ${status === "DECLINED" ? "var(--danger)" : "var(--border)"}`,
           color: status === "DECLINED" ? "var(--danger)" : "var(--fg-tertiary)",
         }}
@@ -135,7 +138,10 @@ export function FeedbackTab({
         `/api/sessions/${sessionId}/feedback?snapshotId=${snapshotId}`,
       );
       if (!res.ok) throw new Error("Failed to load feedback");
-      const data = await res.json() as { answers: AnswerItem[]; comments: CommentItem[] };
+      const data = (await res.json()) as {
+        answers: AnswerItem[];
+        comments: CommentItem[];
+      };
       setAnswers(data.answers);
       setComments(data.comments);
     } catch {
@@ -151,7 +157,13 @@ export function FeedbackTab({
   }, [fetchFeedback]);
 
   const patchItems = useCallback(
-    async (items: Array<{ type: "comment" | "answer"; id: string; status: ReviewStatus }>) => {
+    async (
+      items: Array<{
+        type: "comment" | "answer";
+        id: string;
+        status: ReviewStatus;
+      }>,
+    ) => {
       setUpdating(true);
       try {
         const res = await fetch(`/api/sessions/${sessionId}/feedback-review`, {
@@ -191,22 +203,50 @@ export function FeedbackTab({
   );
 
   const acceptAll = useCallback(() => {
-    const items: Array<{ type: "comment" | "answer"; id: string; status: ReviewStatus }> = [
-      ...answers.map((a) => ({ type: "answer" as const, id: a.id, status: "ACCEPTED" as ReviewStatus })),
-      ...comments.map((c) => ({ type: "comment" as const, id: c.id, status: "ACCEPTED" as ReviewStatus })),
+    const items: Array<{
+      type: "comment" | "answer";
+      id: string;
+      status: ReviewStatus;
+    }> = [
+      ...answers.map((a) => ({
+        type: "answer" as const,
+        id: a.id,
+        status: "ACCEPTED" as ReviewStatus,
+      })),
+      ...comments.map((c) => ({
+        type: "comment" as const,
+        id: c.id,
+        status: "ACCEPTED" as ReviewStatus,
+      })),
     ];
     setAnswers((prev) => prev.map((a) => ({ ...a, reviewStatus: "ACCEPTED" })));
-    setComments((prev) => prev.map((c) => ({ ...c, reviewStatus: "ACCEPTED" })));
+    setComments((prev) =>
+      prev.map((c) => ({ ...c, reviewStatus: "ACCEPTED" })),
+    );
     if (items.length > 0) void patchItems(items);
   }, [answers, comments, patchItems]);
 
   const declineAll = useCallback(() => {
-    const items: Array<{ type: "comment" | "answer"; id: string; status: ReviewStatus }> = [
-      ...answers.map((a) => ({ type: "answer" as const, id: a.id, status: "DECLINED" as ReviewStatus })),
-      ...comments.map((c) => ({ type: "comment" as const, id: c.id, status: "DECLINED" as ReviewStatus })),
+    const items: Array<{
+      type: "comment" | "answer";
+      id: string;
+      status: ReviewStatus;
+    }> = [
+      ...answers.map((a) => ({
+        type: "answer" as const,
+        id: a.id,
+        status: "DECLINED" as ReviewStatus,
+      })),
+      ...comments.map((c) => ({
+        type: "comment" as const,
+        id: c.id,
+        status: "DECLINED" as ReviewStatus,
+      })),
     ];
     setAnswers((prev) => prev.map((a) => ({ ...a, reviewStatus: "DECLINED" })));
-    setComments((prev) => prev.map((c) => ({ ...c, reviewStatus: "DECLINED" })));
+    setComments((prev) =>
+      prev.map((c) => ({ ...c, reviewStatus: "DECLINED" })),
+    );
     if (items.length > 0) void patchItems(items);
   }, [answers, comments, patchItems]);
 
@@ -261,23 +301,35 @@ export function FeedbackTab({
   return (
     <div className="flex flex-col h-full overflow-hidden">
       {/* Header */}
-      <div className="shrink-0 border-b" style={{ borderColor: "var(--border)" }}>
+      <div
+        className="shrink-0 border-b"
+        style={{ borderColor: "var(--border)" }}
+      >
         {/* Row 1: title + refresh */}
         <div className="flex items-center justify-between px-4 pt-2.5 pb-2">
           <div className="flex items-center gap-2">
-            <span className="text-[11px] font-semibold" style={{ color: "var(--fg-2)" }}>
+            <span
+              className="text-[11px] font-semibold"
+              style={{ color: "var(--fg-2)" }}
+            >
               Feedback Review
             </span>
             <span
               className="text-[10px] px-1.5 py-0.5 rounded font-medium"
-              style={{ background: "var(--surface-2)", color: "var(--fg-muted)" }}
+              style={{
+                background: "var(--surface-2)",
+                color: "var(--fg-muted)",
+              }}
             >
               {totalCount}
             </span>
             {allReviewed && (
               <span
                 className="text-[10px] px-1.5 py-0.5 rounded font-medium"
-                style={{ background: "var(--success-subtle)", color: "var(--success)" }}
+                style={{
+                  background: "var(--success-subtle)",
+                  color: "var(--success)",
+                }}
               >
                 Reviewed
               </span>
@@ -367,13 +419,19 @@ export function FeedbackTab({
                     >
                       Q: {answer.question.text}
                     </div>
-                    <div className="text-[12px] leading-snug mb-1.5" style={{ color: "var(--fg-1)" }}>
+                    <div
+                      className="text-[12px] leading-snug mb-1.5"
+                      style={{ color: "var(--fg-1)" }}
+                    >
                       {answer.body}
                     </div>
                     <div className="flex items-center gap-2">
                       <StatusPill status={answer.reviewStatus} />
                       {(answer.authorName ?? answer.authorEmail) && (
-                        <span className="text-[10px]" style={{ color: "var(--fg-muted)" }}>
+                        <span
+                          className="text-[10px]"
+                          style={{ color: "var(--fg-muted)" }}
+                        >
                           {answer.authorName ?? answer.authorEmail}
                         </span>
                       )}
@@ -414,13 +472,19 @@ export function FeedbackTab({
                     >
                       {comment.section.toLowerCase().replace(/_/g, " ")}
                     </div>
-                    <div className="text-[12px] leading-snug mb-1.5" style={{ color: "var(--fg-1)" }}>
+                    <div
+                      className="text-[12px] leading-snug mb-1.5"
+                      style={{ color: "var(--fg-1)" }}
+                    >
                       {comment.body}
                     </div>
                     <div className="flex items-center gap-2">
                       <StatusPill status={comment.reviewStatus} />
                       {(comment.authorName ?? comment.authorEmail) && (
-                        <span className="text-[10px]" style={{ color: "var(--fg-muted)" }}>
+                        <span
+                          className="text-[10px]"
+                          style={{ color: "var(--fg-muted)" }}
+                        >
                           {comment.authorName ?? comment.authorEmail}
                         </span>
                       )}
@@ -429,7 +493,9 @@ export function FeedbackTab({
                   <ReviewButtons
                     status={comment.reviewStatus}
                     onAccept={() => updateCommentStatus(comment.id, "ACCEPTED")}
-                    onDecline={() => updateCommentStatus(comment.id, "DECLINED")}
+                    onDecline={() =>
+                      updateCommentStatus(comment.id, "DECLINED")
+                    }
                     disabled={updating || allReviewed}
                   />
                 </div>

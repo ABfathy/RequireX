@@ -2,13 +2,19 @@ import { ZodError } from "zod";
 
 import { prisma } from "@/lib/prisma";
 import {
+  AIProviderError,
+  AppError,
+  isAppError,
+  toPublicError,
+  toStreamError,
+} from "@/server/errors";
+import {
   extractJson,
   generateBriefFromBundle,
   generateBriefStreamFromBundle,
-  GoogleGenAIConfigError,
   normalizeBriefOutput,
   type SourceBundle,
-} from "@/server/services/google-genai";
+} from "@/server/services/ai-generation";
 import { normalizeTextToChunks } from "@/server/services/source-normalization";
 import {
   normalizeSourceTextToChunks,
@@ -69,12 +75,31 @@ function logBriefPipeline(
   console.info(payload);
 }
 
-export class BriefPipelineError extends Error {
+const PIPELINE_ERROR_STATUS: Record<string, number> = {
+  SESSION_NOT_FOUND: 404,
+  SNAPSHOT_NOT_FOUND: 404,
+  NO_SOURCES: 400,
+  EMPTY_BUNDLE: 400,
+  EMPTY_TEXT_SOURCE: 400,
+  UNSUPPORTED_DOCUMENT_TYPE: 400,
+  INVALID_MODEL_OUTPUT: 502,
+};
+
+/**
+ * Pipeline failure. 4xx codes carry authored, user-safe messages; for 5xx the
+ * message is internal (it doubles as the retry hint sent back to the model)
+ * and clients receive a code-mapped message instead.
+ */
+export class BriefPipelineError extends AppError {
   constructor(
-    readonly code: string,
+    code: string,
     message: string,
+    options: { cause?: unknown } = {},
   ) {
-    super(message);
+    super(code, message, {
+      status: PIPELINE_ERROR_STATUS[code] ?? 500,
+      cause: options.cause,
+    });
     this.name = "BriefPipelineError";
   }
 }
@@ -90,11 +115,10 @@ export type PromptAssetWithChunks = SourceAsset & {
   chunks: SourceChunk[];
 };
 
-export function pipelineErrorFromUnknown(error: unknown) {
-  if (error instanceof BriefPipelineError) return error;
-  if (error instanceof GoogleGenAIConfigError) {
-    return new BriefPipelineError(error.code, error.message);
-  }
+export function pipelineErrorFromUnknown(error: unknown): AppError {
+  // Already classified (pipeline, AI provider, storage, …): keep as-is so the
+  // client gets the specific, actionable message (e.g. rate-limited).
+  if (isAppError(error)) return error;
   if (error instanceof ZodError) {
     const issues = error.issues
       .slice(0, 5)
@@ -103,31 +127,41 @@ export function pipelineErrorFromUnknown(error: unknown) {
     return new BriefPipelineError(
       "INVALID_MODEL_OUTPUT",
       `Model output did not match schema: ${issues}`,
+      { cause: error },
     );
   }
   if (error instanceof SyntaxError) {
-    return new BriefPipelineError("INVALID_MODEL_OUTPUT", error.message);
+    return new BriefPipelineError("INVALID_MODEL_OUTPUT", error.message, {
+      cause: error,
+    });
   }
   if (error instanceof Error) {
-    return new BriefPipelineError("VERTEX_CALL_FAILED", error.message);
+    return new AIProviderError("upstream", "unknown", error.message, {
+      cause: error,
+    });
   }
   return new BriefPipelineError("PIPELINE_FAILED", "Brief generation failed.");
 }
 
 async function markJobFailed(jobId: string, error: unknown) {
   const pipelineError = pipelineErrorFromUnknown(error);
+  const pub = toPublicError(
+    pipelineError,
+    "Brief generation failed. Please try again.",
+  );
   logBriefPipeline("error", "Marking job as failed.", {
     jobId,
     errorCode: pipelineError.code,
     errorMessage: pipelineError.message,
   });
+  // Persist the user-safe message: jobs are polled by the client.
   await prisma.processingJob.update({
     where: { id: jobId },
     data: {
       status: "FAILED",
       completedAt: new Date(),
-      errorCode: pipelineError.code,
-      errorMessage: pipelineError.message,
+      errorCode: pub.code,
+      errorMessage: pub.message,
     },
   });
   return pipelineError;
@@ -621,10 +655,7 @@ export async function* runBriefGenerationStream(
     });
 
     if (!session) {
-      throw new BriefPipelineError(
-        "SESSION_NOT_FOUND",
-        "Intake session was not found.",
-      );
+      throw new BriefPipelineError("SESSION_NOT_FOUND", "Session not found.");
     }
 
     if (input.processFileSources !== false) {
@@ -642,7 +673,7 @@ export async function* runBriefGenerationStream(
     if (assetsWithText.length === 0) {
       throw new BriefPipelineError(
         "NO_SOURCES",
-        "No text sources are available for this session.",
+        "Add at least one source with readable text before generating a brief.",
       );
     }
 
@@ -651,7 +682,7 @@ export async function* runBriefGenerationStream(
     if (bundle.assets.length === 0) {
       throw new BriefPipelineError(
         "EMPTY_BUNDLE",
-        "Source bundle was empty after assembly.",
+        "None of the sources had readable content to send to the AI.",
       );
     }
 
@@ -745,11 +776,10 @@ export async function* runBriefGenerationStream(
     };
   } catch (error) {
     const pipelineError = await markJobFailed(input.jobId, error);
-    yield {
-      type: "error",
-      code: pipelineError.code,
-      message: pipelineError.message,
-    };
+    yield toStreamError(
+      pipelineError,
+      "Brief generation failed. Please try again.",
+    );
   }
 }
 
@@ -783,10 +813,7 @@ export async function runBriefGeneration({
     });
 
     if (!session) {
-      throw new BriefPipelineError(
-        "SESSION_NOT_FOUND",
-        "Intake session was not found.",
-      );
+      throw new BriefPipelineError("SESSION_NOT_FOUND", "Session not found.");
     }
 
     if (shouldProcessFileSources) {
@@ -811,7 +838,7 @@ export async function runBriefGeneration({
     if (assetsWithText.length === 0) {
       throw new BriefPipelineError(
         "NO_SOURCES",
-        "No text sources are available for this session.",
+        "Add at least one source with readable text before generating a brief.",
       );
     }
 
@@ -820,7 +847,7 @@ export async function runBriefGeneration({
     if (bundle.assets.length === 0) {
       throw new BriefPipelineError(
         "EMPTY_BUNDLE",
-        "Source bundle was empty after assembly.",
+        "None of the sources had readable content to send to the AI.",
       );
     }
 
