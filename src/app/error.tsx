@@ -1,5 +1,17 @@
 "use client";
 
+/**
+ * Raw error messages can contain internals (stack-ish text, provider errors),
+ * so they're only shown in development. Production users get a friendly
+ * message plus the digest, which matches the server log entry.
+ */
+function describeError(error: Error, fallback: string) {
+  if (process.env.NODE_ENV === "development" && error.message) {
+    return error.message.slice(0, 300);
+  }
+  return fallback;
+}
+
 import Link from "next/link";
 
 import { Icons, RxLogo } from "@/components/icons";
@@ -112,8 +124,10 @@ export default function RootError({
                 maxWidth: 320,
               }}
             >
-              {error.message?.slice(0, 200) ??
-                "An unexpected error occurred while rendering this page."}
+              {describeError(
+                error,
+                "An unexpected error occurred while rendering this page.",
+              )}
             </p>
           </div>
 
