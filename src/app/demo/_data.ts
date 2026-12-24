@@ -265,7 +265,8 @@ function docLines(): DocLineData[] {
   lines.push({
     lineNum: lineNum++,
     type: "meta",
-    text: `Brief Version ${SNAPSHOT_VERSION} - shared`,
+    text: `Brief Version ${SNAPSHOT_VERSION}`,
+    tags: ["shared"],
     small: true,
   });
   lines.push({ lineNum: 0, type: "blank" });

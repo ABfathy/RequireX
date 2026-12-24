@@ -71,7 +71,7 @@ export function TitleBar({
       <button
         type="button"
         onClick={onOpenPalette}
-        className="max-md:hidden flex items-center gap-2.5 h-[26px] px-3 rounded-[6px] border bg-[var(--surface-2)] transition-[color,background-color,transform,scale] duration-[120ms] hover:bg-[var(--surface-3)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-ring)] cursor-pointer shrink-0"
+        className="max-md:hidden flex items-center gap-2.5 h-[26px] px-3 rounded-md border bg-background transition-[color,background-color,transform,scale] duration-[120ms] hover:bg-[var(--surface-3)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-ring)] cursor-pointer shrink-0"
         style={{
           borderColor: "var(--border-strong)",
           color: "var(--fg-muted)",
@@ -97,10 +97,9 @@ export function TitleBar({
         type="button"
         onClick={onOpenPalette}
         aria-label="Commands and actions"
-        className="md:hidden inline-flex items-center justify-center size-9 rounded-[6px] border bg-[var(--surface-2)] transition-[color,background-color,transform,scale] duration-[120ms] hover:bg-[var(--surface-3)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-ring)] cursor-pointer shrink-0"
-        style={{ borderColor: "var(--border-strong)" }}
+        className="md:hidden inline-flex items-center justify-center size-9 rounded-md text-fg-3 transition-[color,background-color,transform] duration-fast hover:bg-surface-3 hover:text-fg-2 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent-ring cursor-pointer shrink-0"
       >
-        <Icons.Search size={16} style={{ color: "var(--fg-tertiary)" }} />
+        <Icons.Search size={16} aria-hidden="true" />
       </button>
 
       {/* Spacer */}
@@ -110,14 +109,16 @@ export function TitleBar({
       <div className="flex items-center gap-1 shrink-0 max-md:hidden">
         <IconButton
           label="Toggle sidebar"
-          active={sidebarOpen}
+          aria-pressed={sidebarOpen}
+          className={sidebarOpen ? "text-fg-1" : undefined}
           onClick={onToggleSidebar}
         >
           <Icons.Sidebar size={14} />
         </IconButton>
         <IconButton
           label="Toggle right panel"
-          active={rightOpen}
+          aria-pressed={rightOpen}
+          className={rightOpen ? "text-fg-1" : undefined}
           onClick={onToggleRight}
         >
           <Icons.PanelRight size={14} />
@@ -135,6 +136,7 @@ export function TitleBar({
         }
         onClick={onToggleTheme}
         suppressHydrationWarning
+        className="max-md:size-9"
       >
         {theme === null ? (
           <span aria-hidden="true" style={{ width: 14, height: 14 }} />

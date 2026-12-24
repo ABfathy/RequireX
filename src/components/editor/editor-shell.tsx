@@ -2233,12 +2233,7 @@ ${lines
         </div>
       </div>
 
-      <StatusBar
-        selectedReq={selectedReq}
-        currentVersion={currentVersion}
-        currentDocumentType={effectiveDocumentType}
-        extractStatus={extractStatus}
-      />
+      <StatusBar extractStatus={extractStatus} />
 
       {/* ── Mobile drawers + bottom nav (only mounted on mobile) ── */}
       {isMobile && (
@@ -2429,38 +2424,6 @@ ${lines
                 );
               }}
             />
-            {/* Status indicator replacing the hidden StatusBar */}
-            <div className="flex flex-col items-center justify-center flex-1 gap-0.5 px-2 select-none">
-              <span
-                className="size-2 rounded-full shrink-0"
-                style={{
-                  background:
-                    extractStatus === "running"
-                      ? "var(--warning)"
-                      : extractStatus === "queued"
-                        ? "var(--info)"
-                        : extractStatus === "failed"
-                          ? "var(--danger)"
-                          : "var(--success)",
-                }}
-                aria-hidden="true"
-              />
-              <span
-                className="text-[9px] leading-none"
-                style={{
-                  color: "var(--fg-tertiary)",
-                  fontFamily: "var(--font-mono)",
-                }}
-              >
-                {extractStatus === "running"
-                  ? "generating"
-                  : extractStatus === "queued"
-                    ? "queued"
-                    : extractStatus === "failed"
-                      ? "failed"
-                      : "idle"}
-              </span>
-            </div>
           </nav>
         </>
       )}

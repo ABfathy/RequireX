@@ -99,17 +99,6 @@ export default function AppLoading() {
           />
         </div>
       </div>
-
-      {/* StatusBar */}
-      <div
-        className="flex items-center h-[22px] px-3 gap-2 border-t shrink-0"
-        style={{ background: "var(--surface-1)", borderColor: "var(--border)" }}
-      >
-        <Bone w="6px" h={6} />
-        <Bone w="60px" />
-        <Bone w="4px" />
-        <Bone w="100px" />
-      </div>
     </div>
   );
 }

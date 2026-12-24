@@ -3,90 +3,37 @@
 export type ExtractStatus = "idle" | "queued" | "running" | "failed";
 
 interface StatusBarProps {
-  selectedReq?: string | null;
   extractStatus?: ExtractStatus;
-  currentVersion?: number | null;
-  currentDocumentType?: "GENERATED_BRIEF" | "FINALIZED_DOCUMENT" | null;
 }
 
-export function StatusBar({
-  selectedReq,
-  extractStatus = "idle",
-  currentVersion,
-  currentDocumentType,
-}: StatusBarProps) {
-  const dotColor =
-    extractStatus === "running"
-      ? "var(--warning)"
-      : extractStatus === "queued"
-        ? "var(--info)"
-        : extractStatus === "failed"
-          ? "var(--danger)"
-          : "var(--success)";
+const STATUS: Record<
+  Exclude<ExtractStatus, "idle">,
+  { label: string; color: string }
+> = {
+  queued: { label: "Queued for generation…", color: "var(--info)" },
+  running: { label: "Generating brief…", color: "var(--warning)" },
+  failed: { label: "Generation failed", color: "var(--danger)" },
+};
 
-  const statusLabel =
-    extractStatus === "running"
-      ? "generating"
-      : extractStatus === "queued"
-        ? "queued"
-        : extractStatus === "failed"
-          ? "failed"
-          : "idle";
+/**
+ * Slim desktop status strip. It only appears while something is happening
+ * (queued, generating, failed); at rest the editor has no status chrome.
+ */
+export function StatusBar({ extractStatus = "idle" }: StatusBarProps) {
+  if (extractStatus === "idle") return null;
+  const status = STATUS[extractStatus];
 
   return (
     <div
-      className="flex items-center h-[22px] px-3 gap-2 border-t shrink-0 max-md:hidden"
-      style={{
-        background: "var(--surface-1)",
-        borderColor: "var(--border)",
-        fontFamily: "var(--font-mono)",
-        fontSize: 10.5,
-        color: "var(--fg-tertiary)",
-      }}
-      aria-label="Status bar"
+      role="status"
+      className="flex h-6 shrink-0 items-center gap-2 border-t border-border bg-background px-3.5 text-[11px] text-fg-3 max-md:hidden"
     >
-      {/* Extract status */}
       <span
-        className="size-[6px] rounded-full shrink-0"
-        style={{ background: dotColor }}
+        className="size-1.5 shrink-0 rounded-full"
+        style={{ background: status.color }}
         aria-hidden="true"
       />
-      <span>brief: {statusLabel}</span>
-
-      {currentVersion != null && (
-        <>
-          <Sep />
-          <span
-            style={{ fontFamily: "var(--font-mono)", color: "var(--accent)" }}
-          >
-            {currentDocumentType === "FINALIZED_DOCUMENT"
-              ? "Finalized"
-              : "Brief"}{" "}
-            {currentVersion}
-          </span>
-        </>
-      )}
-
-      {/* Spacer */}
-      <span className="flex-1" />
-
-      {/* Selected req */}
-      {selectedReq && (
-        <span className="font-mono" style={{ color: "var(--accent)" }}>
-          {selectedReq}
-        </span>
-      )}
+      {status.label}
     </div>
-  );
-}
-
-function Sep() {
-  return (
-    <span
-      style={{ color: "var(--border-focus)", userSelect: "none" }}
-      aria-hidden="true"
-    >
-      ·
-    </span>
   );
 }

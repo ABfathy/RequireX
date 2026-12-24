@@ -98,7 +98,7 @@ export function ProjectSidebar({
           }}
         >
           <Icons.Search size={12} aria-hidden="true" />
-          <span className="flex-1 text-left text-[11px]">Find Project…</span>
+          <span className="flex-1 text-left text-[11px]">Find project…</span>
           <Kbd>{isMac ? "⌘P" : "Ctrl+P"}</Kbd>
         </button>
 
@@ -228,13 +228,7 @@ function ProjectRow({
             )}
             <span className="truncate">{project.name}</span>
           </span>
-          <span
-            className="text-[10px] truncate tabular-nums"
-            style={{
-              color: "var(--fg-disabled)",
-              fontFamily: "var(--font-mono)",
-            }}
-          >
+          <span className="text-[10.5px] text-fg-4 truncate tabular-nums">
             {relativeTime(project.updatedAt)}
           </span>
         </button>

@@ -338,7 +338,7 @@ function DocLine({
     >
       {/* Gutter */}
       <div
-        className={`shrink-0 flex items-start justify-end pr-3 pt-[3px] w-[52px] ${heightCls}`}
+        className={`shrink-0 flex items-start justify-end pr-3 pt-[3px] w-[52px] max-sm:invisible max-sm:w-4 max-sm:pr-0 ${heightCls}`}
         style={{
           fontFamily: "var(--font-mono)",
           fontSize: 11,
@@ -391,7 +391,7 @@ function DocLine({
 
       {/* Content */}
       <div
-        className={`flex items-center gap-2 flex-1 pr-6 ${editing ? "py-1" : heightCls}`}
+        className={`flex items-center gap-2 flex-1 pr-6 max-sm:pr-4 ${editing ? "py-1" : heightCls}`}
         style={{ minWidth: 0 }}
       >
         {line.type === "h1" && (
@@ -416,11 +416,15 @@ function DocLine({
           </span>
         )}
         {line.type === "meta" && isFirst && (
-          <span
-            className="text-[16px] font-semibold tracking-[-0.015em]"
-            style={{ color: "var(--fg-primary)" }}
-          >
-            {line.text}
+          <span className="flex items-baseline gap-2.5">
+            <span className="text-[16px] font-semibold tracking-[-0.015em] text-fg-1">
+              {line.text}
+            </span>
+            {line.tags?.[0] && (
+              <span className="text-[11.5px] text-fg-4 capitalize">
+                {line.tags[0]}
+              </span>
+            )}
           </span>
         )}
         {line.type === "meta" && !isFirst && (
@@ -854,8 +858,8 @@ function ChatBar({
 
   return (
     <div
-      className="shrink-0 border-t px-4 pt-3 pb-4"
-      style={{ borderColor: "var(--border)", background: "var(--background)" }}
+      className="shrink-0 px-4 pt-2 pb-4 max-md:px-3 [&>*]:mx-auto [&>*]:max-w-[888px]"
+      style={{ background: "var(--background)" }}
     >
       {/* Context pill */}
       {selectedReqText && (
@@ -1276,12 +1280,12 @@ export function DocView({
     >
       {/* Topbar */}
       <div
-        className="@container flex flex-wrap items-center min-h-8 px-4 max-md:px-3 py-1 max-md:py-2 gap-3 max-md:gap-x-2 max-md:gap-y-1.5 shrink-0 border-b"
+        className="@container flex flex-wrap items-center min-h-10 px-4 max-md:px-3 py-1.5 gap-3 max-md:gap-x-2 max-md:gap-y-1.5 shrink-0 border-b"
         style={{ background: "var(--surface-1)", borderColor: "var(--border)" }}
       >
         {/* Breadcrumbs */}
         <div
-          className="flex items-center gap-1 text-[12px] min-w-0 max-md:w-full"
+          className="flex items-center gap-1 text-[12px] min-w-0"
           style={{ color: "var(--fg-tertiary)" }}
         >
           {projectName && (
@@ -1316,7 +1320,7 @@ export function DocView({
         </div>
 
         {/* Actions — flex-1 so it fills space; justify-between splits left/right groups */}
-        <div className="flex items-center justify-between flex-1 min-w-0 max-md:w-full max-md:gap-1">
+        <div className="flex items-center justify-between flex-1 min-w-0 max-md:gap-1">
           {/* Left group: Filter + Share */}
           <div className="flex items-center gap-1.5">
             {filterOpen ? (
@@ -1359,7 +1363,7 @@ export function DocView({
                 type="button"
                 aria-label="Filter requirements"
                 onClick={() => setFilterOpen(true)}
-                className="inline-flex items-center gap-1 h-[24px] px-2.5 rounded-[6px] text-[11px] transition-[color,background-color,transform,scale] duration-[120ms] hover:bg-[var(--surface-3)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-ring)] cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1 h-[24px] max-md:size-8 max-md:px-0 px-2.5 rounded-[6px] text-[11px] transition-[color,background-color,transform,scale] duration-[120ms] hover:bg-[var(--surface-3)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-ring)] cursor-pointer whitespace-nowrap"
                 style={{
                   color: filterQuery ? "var(--accent)" : "var(--fg-secondary)",
                 }}
@@ -1404,28 +1408,12 @@ export function DocView({
                       : undefined
               }
               onClick={onCreateFinalizedDocument}
-              className="inline-flex items-center justify-center gap-1.5 h-[26px] px-2.5 rounded-[7px] text-[11px] font-medium transition-[color,background-color,filter,transform,scale] duration-[120ms] hover:brightness-[1.08] active:scale-[0.96] disabled:hover:brightness-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-ring)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap shrink-0"
-              style={
-                !finalizedDisabled
-                  ? {
-                      background:
-                        "linear-gradient(180deg, color-mix(in srgb, var(--surface-2) 90%, white 10%), var(--surface-3))",
-                      color: "var(--fg-primary)",
-                      border:
-                        "1px solid color-mix(in srgb, var(--border-strong) 80%, transparent)",
-                    }
-                  : {
-                      background: "var(--surface-3)",
-                      color: "var(--fg-muted)",
-                      border:
-                        "1px solid color-mix(in srgb, var(--border) 75%, transparent)",
-                    }
-              }
+              className="inline-flex items-center justify-center gap-1.5 h-[26px] max-md:h-8 max-md:min-w-8 px-2.5 rounded-md border border-border-strong bg-surface-2 text-[11px] font-medium text-fg-1 transition-[background-color,transform] duration-fast hover:bg-surface-3 active:scale-[0.96] disabled:pointer-events-none disabled:opacity-45 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent-ring cursor-pointer whitespace-nowrap shrink-0"
             >
               <Icons.FileText
                 size={11}
                 aria-hidden="true"
-                className={finalizing ? "animate-pulse shrink-0" : "shrink-0"}
+                className="shrink-0"
               />
               <span className="@max-[640px]:hidden">
                 {finalizing ? "Finalizing…" : "Create Finalized"}
@@ -1458,35 +1446,13 @@ export function DocView({
                           : undefined
               }
               onClick={onGenerateBrief}
-              className="inline-flex items-center justify-center gap-1.5 h-[26px] px-2.5 rounded-[7px] text-[11px] font-medium transition-[color,background-color,filter,transform,scale] duration-[120ms] hover:brightness-[1.1] active:scale-[0.96] disabled:hover:brightness-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-ring)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap shrink-0"
-              style={
-                canGenerate && !generateDisabled
-                  ? {
-                      background:
-                        "linear-gradient(135deg, color-mix(in srgb, var(--accent) 92%, white 8%), color-mix(in srgb, var(--accent) 72%, black 28%))",
-                      color: "var(--accent-fg)",
-                      boxShadow:
-                        "inset 0 1px 0 color-mix(in srgb, white 18%, transparent)",
-                    }
-                  : {
-                      background: "var(--surface-3)",
-                      color: "var(--fg-muted)",
-                    }
-              }
+              className={`inline-flex items-center justify-center gap-1.5 h-[26px] max-md:h-8 max-md:min-w-8 px-2.5 rounded-md text-[11px] font-medium transition-[filter,transform] duration-fast hover:brightness-110 active:scale-[0.96] disabled:pointer-events-none disabled:opacity-45 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent-ring cursor-pointer whitespace-nowrap shrink-0 ${canGenerate ? "bg-accent text-accent-fg" : "bg-surface-3 text-fg-3"}`}
             >
-              {hasSnapshot && !generating ? (
-                <Icons.Refresh
-                  size={11}
-                  aria-hidden="true"
-                  className="shrink-0"
-                />
-              ) : (
-                <Icons.Download
-                  size={11}
-                  aria-hidden="true"
-                  className={generating ? "animate-spin shrink-0" : "shrink-0"}
-                />
-              )}
+              <Icons.Refresh
+                size={11}
+                aria-hidden="true"
+                className={generating ? "animate-spin shrink-0" : "shrink-0"}
+              />
               <span className="@max-[460px]:hidden">
                 {generating
                   ? "Generating…"
@@ -1504,7 +1470,7 @@ export function DocView({
 
       {showTabBar && (
         <div
-          className="flex items-center h-8 max-md:h-10 px-2 shrink-0 border-b gap-1 overflow-x-auto"
+          className="flex items-center h-9 max-md:h-11 px-2.5 shrink-0 border-b gap-1 overflow-x-auto"
           style={{
             background: "var(--surface-1)",
             borderColor: "var(--border)",
@@ -1518,12 +1484,12 @@ export function DocView({
             aria-selected={activeWorkspaceTab === "draft"}
             onClick={() => onSelectWorkspaceTab?.("draft")}
             className={[
-              "inline-flex items-center h-[24px] max-md:h-[32px] px-2 rounded-[4px] text-[11px] font-medium border",
-              "transition-[color,background-color,border-color] duration-[120ms]",
+              "inline-flex items-center h-[24px] max-md:h-[32px] px-2 rounded-md text-[11px] font-medium",
+              "transition-[color,background-color] duration-fast",
               "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-ring)] cursor-pointer",
               activeWorkspaceTab === "draft"
-                ? "bg-[var(--surface-3)] border-[var(--border-strong)] text-[var(--fg-primary)]"
-                : "bg-transparent border-transparent text-[var(--fg-tertiary)] hover:bg-[var(--surface-2)] hover:border-[var(--border)] hover:text-[var(--fg-secondary)]",
+                ? "bg-surface-3 text-fg-1"
+                : "text-fg-3 hover:bg-surface-2 hover:text-fg-2",
             ].join(" ")}
           >
             Draft
@@ -1534,26 +1500,18 @@ export function DocView({
             aria-selected={showingDiagrams}
             onClick={() => onSelectWorkspaceTab?.(DIAGRAMS_TAB_ID)}
             className={[
-              "inline-flex items-center gap-1.5 h-[24px] max-md:h-[32px] px-2 rounded-[4px] text-[11px] font-medium border",
-              "transition-[color,background-color,border-color] duration-[120ms]",
+              "inline-flex items-center gap-1.5 h-[24px] max-md:h-[32px] px-2 rounded-md text-[11px] font-medium",
+              "transition-[color,background-color] duration-fast",
               "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-ring)] cursor-pointer",
               showingDiagrams
-                ? "bg-[var(--surface-3)] border-[var(--border-strong)] text-[var(--fg-primary)]"
-                : "bg-transparent border-transparent text-[var(--fg-tertiary)] hover:bg-[var(--surface-2)] hover:border-[var(--border)] hover:text-[var(--fg-secondary)]",
+                ? "bg-surface-3 text-fg-1"
+                : "text-fg-3 hover:bg-surface-2 hover:text-fg-2",
             ].join(" ")}
           >
-            <Icons.Tools size={11} aria-hidden="true" />
+            <Icons.Flowchart size={11} aria-hidden="true" />
             Diagrams
             {diagrams.length > 0 && (
-              <span
-                className="inline-flex items-center justify-center h-[14px] min-w-[14px] px-1 rounded-[3px] text-[9px] font-medium tabular-nums"
-                style={{
-                  background: showingDiagrams
-                    ? "var(--surface-2)"
-                    : "color-mix(in srgb, var(--accent) 15%, transparent)",
-                  color: showingDiagrams ? "var(--fg-muted)" : "var(--accent)",
-                }}
-              >
+              <span className="text-[10.5px] font-normal tabular-nums text-fg-4">
                 {diagrams.length}
               </span>
             )}
@@ -1564,11 +1522,11 @@ export function DocView({
               <div
                 key={tab.id}
                 className={[
-                  "group inline-flex items-center h-[24px] max-md:h-[32px] max-w-[260px] rounded-[4px] text-[11px] font-medium border",
-                  "transition-[color,background-color,border-color] duration-[120ms]",
+                  "group inline-flex items-center h-[24px] max-md:h-[32px] max-w-[260px] rounded-md text-[11px] font-medium",
+                  "transition-[color,background-color] duration-fast",
                   active
-                    ? "bg-[var(--surface-3)] border-[var(--border-strong)] text-[var(--fg-primary)]"
-                    : "bg-transparent border-transparent text-[var(--fg-tertiary)] hover:bg-[var(--surface-2)] hover:border-[var(--border)] hover:text-[var(--fg-secondary)]",
+                    ? "bg-surface-3 text-fg-1"
+                    : "text-fg-3 hover:bg-surface-2 hover:text-fg-2",
                 ].join(" ")}
               >
                 <button
@@ -1604,11 +1562,11 @@ export function DocView({
               <div
                 key={tab.id}
                 className={[
-                  "group inline-flex items-center h-[24px] max-md:h-[32px] max-w-[260px] rounded-[4px] text-[11px] font-medium border",
-                  "transition-[color,background-color,border-color] duration-[120ms]",
+                  "group inline-flex items-center h-[24px] max-md:h-[32px] max-w-[260px] rounded-md text-[11px] font-medium",
+                  "transition-[color,background-color] duration-fast",
                   active
-                    ? "bg-[var(--surface-3)] border-[var(--border-strong)] text-[var(--fg-primary)]"
-                    : "bg-transparent border-transparent text-[var(--fg-tertiary)] hover:bg-[var(--surface-2)] hover:border-[var(--border)] hover:text-[var(--fg-secondary)]",
+                    ? "bg-surface-3 text-fg-1"
+                    : "text-fg-3 hover:bg-surface-2 hover:text-fg-2",
                 ].join(" ")}
               >
                 <button
@@ -1677,7 +1635,7 @@ export function DocView({
       {/* Doc scroll */}
       <div
         ref={scrollRef}
-        className="flex-1 overflow-y-auto py-4"
+        className="flex-1 overflow-y-auto pt-5 pb-8"
         onScroll={() => {
           const scroller = scrollRef.current;
           if (!scroller || !hasStreamingContent) return;
@@ -1707,19 +1665,21 @@ export function DocView({
         ) : showingComparison ? (
           activeComparisonContent
         ) : streamingLines && streamingLines.length > 0 ? (
-          streamingLines.map((line, i) => (
-            <DocLine
-              key={i}
-              line={line}
-              selectedReq={null}
-              onSelectReq={() => undefined}
-              // Streaming lines are read-only — editing is never active here.
-              isEditing={false}
-              onStartEdit={() => undefined}
-              onStopEdit={() => undefined}
-              isFirst={i === 0}
-            />
-          ))
+          <div className="mx-auto max-w-[920px]">
+            {streamingLines.map((line, i) => (
+              <DocLine
+                key={i}
+                line={line}
+                selectedReq={null}
+                onSelectReq={() => undefined}
+                // Streaming lines are read-only — editing is never active here.
+                isEditing={false}
+                onStartEdit={() => undefined}
+                onStopEdit={() => undefined}
+                isFirst={i === 0}
+              />
+            ))}
+          </div>
         ) : appState === "generating" || appState === "revising" ? (
           <EmptyDoc
             state={appState}
@@ -1737,23 +1697,25 @@ export function DocView({
         ) : lines.length === 0 ? (
           <EmptyDoc state="no-sources" onAddSources={onAddSources} />
         ) : (
-          applyFilter(lines, filterQuery).map((line, i) => (
-            <DocLine
-              key={line.reqId ?? i}
-              line={line}
-              selectedReq={selectedReq}
-              onSelectReq={onSelectReq}
-              onUpdateLine={onUpdateLine}
-              onInsertLineAfter={onInsertLineAfter}
-              autoFocus={!!autoFocusReqId && line.reqId === autoFocusReqId}
-              onAutoFocusConsumed={onAutoFocusConsumed}
-              onOpenSource={onOpenSource}
-              isEditing={!!line.reqId && line.reqId === activeEditReqId}
-              onStartEdit={() => line.reqId && setActiveEditReqId(line.reqId)}
-              onStopEdit={() => setActiveEditReqId(null)}
-              isFirst={i === 0}
-            />
-          ))
+          <div className="mx-auto max-w-[920px]">
+            {applyFilter(lines, filterQuery).map((line, i) => (
+              <DocLine
+                key={line.reqId ?? i}
+                line={line}
+                selectedReq={selectedReq}
+                onSelectReq={onSelectReq}
+                onUpdateLine={onUpdateLine}
+                onInsertLineAfter={onInsertLineAfter}
+                autoFocus={!!autoFocusReqId && line.reqId === autoFocusReqId}
+                onAutoFocusConsumed={onAutoFocusConsumed}
+                onOpenSource={onOpenSource}
+                isEditing={!!line.reqId && line.reqId === activeEditReqId}
+                onStartEdit={() => line.reqId && setActiveEditReqId(line.reqId)}
+                onStopEdit={() => setActiveEditReqId(null)}
+                isFirst={i === 0}
+              />
+            ))}
+          </div>
         )}
       </div>
 

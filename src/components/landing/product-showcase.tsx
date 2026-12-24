@@ -81,12 +81,12 @@ function WorkspaceWindow({
       <div className="flex h-9 items-center gap-2 border-b border-border px-3.5">
         <RxLogo size={14} className="text-fg-3" />
         <span className="text-[12px] font-medium text-fg-2">RequireX</span>
-        <div className="mx-auto hidden h-6 w-[220px] items-center gap-2 rounded-md border border-border bg-surface-1 px-2 text-[11px] text-fg-4 sm:flex">
+        <div className="mx-auto hidden h-6 w-[220px] items-center gap-2 rounded-md border border-border bg-background px-2 text-[11px] text-fg-4 sm:flex">
           <Icons.Search size={12} />
           Commands &amp; actions
           <span className="ml-auto font-mono text-[10px]">⌘K</span>
         </div>
-        <div className="ml-auto flex items-center gap-2.5 text-fg-4 sm:ml-0">
+        <div className="ml-auto flex items-center gap-2.5 text-fg-1 sm:ml-0">
           <Icons.Sidebar size={13} />
           <Icons.PanelRight size={13} />
         </div>
@@ -94,21 +94,8 @@ function WorkspaceWindow({
 
       <div className="grid h-[420px] grid-cols-1 sm:h-[480px] md:grid-cols-[208px_minmax(0,1fr)] lg:grid-cols-[208px_minmax(0,1fr)_232px]">
         <ProjectSidebar generated={generated} />
-        <BriefDoc started={started} />
+        <BriefDoc started={started} generated={generated} />
         <SourcesPane started={started} />
-      </div>
-
-      <div className="flex h-7 items-center gap-3 border-t border-border px-3.5 font-mono text-[10.5px] text-fg-4">
-        <span className="flex items-center gap-1.5">
-          <span
-            className={cn(
-              "size-1.5 rounded-full transition-colors duration-300",
-              generated ? "bg-success" : "bg-warning",
-            )}
-          />
-          {generated ? "brief: ready" : "brief: generating"}
-        </span>
-        <span className="text-accent">Brief 2</span>
       </div>
     </div>
   );
@@ -162,22 +149,62 @@ function ProjectSidebar({ generated }: { generated: boolean }) {
   );
 }
 
-function BriefDoc({ started }: { started: boolean }) {
+function BriefDoc({
+  started,
+  generated,
+}: {
+  started: boolean;
+  generated: boolean;
+}) {
   return (
     <div className="flex min-h-0 min-w-0 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-border px-4 text-[11.5px]">
-        <span className="truncate text-fg-2">Halcyon Rover Fleet Console</span>
-        <Icons.ChevronRight size={12} className="shrink-0 text-fg-4" />
+      <div className="flex h-10 shrink-0 items-center gap-1.5 border-b border-border px-4 text-[11.5px]">
+        <span className="hidden truncate text-fg-2 sm:inline">
+          Halcyon Rover Fleet Console
+        </span>
+        <Icons.ChevronRight
+          size={12}
+          className="hidden shrink-0 text-fg-4 sm:inline"
+        />
         <span className="shrink-0 font-mono text-[11px] text-accent">
           Brief Version 2
         </span>
-        <span className="ml-auto hidden shrink-0 items-center gap-1 text-fg-3 sm:flex">
-          <Icons.Share size={12} />
-          Share
+        <span className="ml-auto flex shrink-0 items-center gap-1.5">
+          <span
+            className={cn(
+              "hidden h-[26px] items-center gap-1.5 rounded-md border border-border-strong bg-surface-2 px-2.5 text-[11px] font-medium text-fg-1 transition-opacity duration-300 sm:inline-flex",
+              !generated && "opacity-45",
+            )}
+          >
+            <Icons.FileText size={12} />
+            Create Finalized
+          </span>
+          <span className="inline-flex h-[26px] items-center gap-1.5 rounded-md bg-accent px-2.5 text-[11px] font-medium text-accent-fg">
+            <Icons.Refresh
+              size={12}
+              className={cn(
+                !generated && "animate-spin motion-reduce:animate-none",
+              )}
+            />
+            {generated ? "Regenerate" : "Generating…"}
+          </span>
         </span>
       </div>
 
-      <ol className="min-h-0 flex-1 overflow-hidden px-4 pt-4 [mask-image:linear-gradient(to_bottom,black_82%,transparent)]">
+      <div className="flex h-9 shrink-0 items-center gap-1 px-2.5 text-[11.5px]">
+        <span className="inline-flex h-6 items-center rounded-md bg-surface-3 px-2.5 font-medium text-fg-1">
+          Draft
+        </span>
+        <span className="inline-flex h-6 items-center gap-1.5 rounded-md px-2.5 text-fg-3">
+          <Icons.Flowchart size={12} />
+          Diagrams
+          <span className="text-[10.5px] text-fg-4 tabular-nums">
+            {generated ? 2 : 1}
+          </span>
+        </span>
+      </div>
+
+      <ol className="min-h-0 flex-1 overflow-hidden px-4 pt-3 [mask-image:linear-gradient(to_bottom,black_82%,transparent)]">
         {SHOWCASE_LINES.map((line, index) => (
           <li
             key={index}
@@ -192,7 +219,7 @@ function BriefDoc({ started }: { started: boolean }) {
         ))}
       </ol>
 
-      <div className="m-3 flex shrink-0 items-center rounded-lg border border-border bg-surface-1 px-3 py-2.5 text-[11.5px] text-fg-4">
+      <div className="mx-4 mt-1 mb-3 flex shrink-0 items-center rounded-lg border border-border bg-surface-1 px-3 py-2.5 text-[11.5px] text-fg-4">
         Ask for changes or add context…
         <Icons.Send size={12} className="ml-auto" />
       </div>
@@ -210,8 +237,11 @@ function DocLine({ line }: { line: ShowcaseLine }) {
   switch (line.kind) {
     case "title":
       return (
-        <span className="text-[14px] leading-[20px] font-semibold text-fg-1">
-          {line.text}
+        <span className="flex items-baseline gap-2">
+          <span className="text-[14px] leading-[20px] font-semibold text-fg-1">
+            {line.text}
+          </span>
+          <span className="text-[10.5px] text-fg-4">Draft</span>
         </span>
       );
     case "heading":
@@ -286,7 +316,6 @@ function SourcesPane({ started }: { started: boolean }) {
                 {source.meta}
               </span>
             </span>
-            <span className="size-1.5 shrink-0 rounded-full bg-success" />
           </li>
         ))}
       </ul>
