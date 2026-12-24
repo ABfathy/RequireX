@@ -34,15 +34,15 @@ async function main() {
   await prisma.project.deleteMany({
     where: {
       workspaceId: workspace.id,
-      name: "Softworks Retail App Brief",
+      name: "Pinewick Retail App Brief",
     },
   });
 
   const project = await prisma.project.create({
     data: {
       workspaceId: workspace.id,
-      name: "Softworks Retail App Brief",
-      clientName: "Softworks Demo Client",
+      name: "Pinewick Retail App Brief",
+      clientName: "Pinewick Demo Client",
       description:
         "Demo project showing mixed-source intake, snapshot versioning, and evidence-backed brief generation.",
       status: "ACTIVE",

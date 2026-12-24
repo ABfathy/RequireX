@@ -35,7 +35,7 @@ export type BundledProject = ProjectListItem & {
   assets: ProjectAssetBundle[];
 };
 
-export class ProjectNotFoundError extends AppError {
+class ProjectNotFoundError extends AppError {
   constructor(projectId: string) {
     super("PROJECT_NOT_FOUND", "Project not found.", {
       status: 404,
@@ -45,7 +45,7 @@ export class ProjectNotFoundError extends AppError {
   }
 }
 
-export class ProjectUploadCleanupError extends AppError {
+class ProjectUploadCleanupError extends AppError {
   constructor(internalMessage?: string) {
     super(
       "UPLOAD_CLEANUP_FAILED",
@@ -102,7 +102,7 @@ export async function ensureWorkspaceForUser(clerkUserId: string) {
   }
 }
 
-export async function listProjectsForUser(clerkUserId: string) {
+async function listProjectsForUser(clerkUserId: string) {
   const projects = await prisma.project.findMany({
     where: {
       createdBy: clerkUserId,

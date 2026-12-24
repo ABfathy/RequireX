@@ -7,6 +7,7 @@
 
 <p align="center">Turn client calls, specs and chats into a requirements brief where every line links back to its source.</p>
 <p align="center"><sub>Started at the EUI Hackathon 2026.</sub></p>
+<p align="center"><a href="https://github.com/ABfathy/RequireX/actions/workflows/ci.yml"><img src="https://github.com/ABfathy/RequireX/actions/workflows/ci.yml/badge.svg" alt="CI"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a></p>
 
 https://github.com/user-attachments/assets/e2c59a3b-ff27-46a4-88dc-0956c48bc615
 
@@ -125,7 +126,7 @@ one repair itself, then offers Fix with AI, Edit, Copy code and SVG download.
 API routes return `{ error: CODE, message, requestId }`. The message is safe to
 show users. Provider errors, stack traces and database details go to the server
 log under the same `requestId`. See
-[docs/02-system-architecture.md](docs/02-system-architecture.md#error-handling).
+[docs/architecture.md](docs/architecture.md#error-handling).
 
 ## Deploying (Vercel)
 
@@ -137,7 +138,7 @@ with Postgres on Supabase or Neon. Set these env vars on the Vercel project:
 - `UPLOADTHING_TOKEN`
 - AI: `GEMINI_API_KEY`, or `GOOGLE_CLOUD_PROJECT` + `GOOGLE_CLOUD_LOCATION` + `GOOGLE_SERVICE_ACCOUNT_JSON`
 - `NEXT_PUBLIC_APP_URL` (used in share links)
-- Optional: `BRIEF_GENERATION_ASYNC=1` + Inngest keys (see [InngestDeployment.md](InngestDeployment.md))
+- Optional: `BRIEF_GENERATION_ASYNC=1` + Inngest keys (see [docs/inngest-deployment.md](docs/inngest-deployment.md))
 
 Run migrations against production with
 `DIRECT_URL=... pnpm exec prisma migrate deploy`.
@@ -168,7 +169,11 @@ and OpenAI-compatible APIs · Mermaid · Vitest
 
 ## Docs
 
-- [docs/02-system-architecture.md](docs/02-system-architecture.md): routes, data flow, errors, AI layer
-- [docs/03-brief-contract.md](docs/03-brief-contract.md): brief output schema
-- [docs/09-current-state.md](docs/09-current-state.md): status by area
+- [docs/architecture.md](docs/architecture.md): routes, data flow, errors, AI layer
+- [docs/brief-contract.md](docs/brief-contract.md): how a brief is stored and reviewed
+- [docs/inngest-deployment.md](docs/inngest-deployment.md): running source preprocessing on Inngest
 - [docs/hackathon-softworks-extracted.md](docs/hackathon-softworks-extracted.md): the original hackathon brief
+
+## License
+
+[MIT](LICENSE)

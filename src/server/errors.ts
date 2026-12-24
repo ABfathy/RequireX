@@ -58,13 +58,6 @@ export class BadRequestError extends AppError {
   }
 }
 
-export class ConflictError extends AppError {
-  constructor(message: string, code = "CONFLICT") {
-    super(code, message, { status: 409 });
-    this.name = "ConflictError";
-  }
-}
-
 export function isAppError(error: unknown): error is AppError {
   return error instanceof AppError;
 }
@@ -166,10 +159,6 @@ export class AIProviderError extends AppError {
   }
 }
 
-export function aiErrorPublic(kind: AIErrorKind): PublicError {
-  return AI_ERROR_PUBLIC[kind];
-}
-
 /** Error-code → safe message for codes produced by legacy domain errors. */
 const KNOWN_CODE_MESSAGES: Record<string, string> = {
   INVALID_MODEL_OUTPUT: AI_ERROR_PUBLIC.bad_output.message,
@@ -187,7 +176,7 @@ const KNOWN_CODE_MESSAGES: Record<string, string> = {
  * Codes whose authored messages are already user-safe; anything else that is
  * not an AppError falls back to a generic message.
  */
-export function safeMessageForCode(code: string, fallback: string) {
+function safeMessageForCode(code: string, fallback: string) {
   return KNOWN_CODE_MESSAGES[code] ?? fallback;
 }
 

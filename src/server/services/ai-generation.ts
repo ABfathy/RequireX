@@ -23,7 +23,7 @@ import {
   FinalizedDocumentOutputSchema,
 } from "@/server/validators/brief-output";
 
-export const STRUCTURED_OUTPUT_MAX_TOKENS = 16_384;
+const STRUCTURED_OUTPUT_MAX_TOKENS = 16_384;
 
 function logAI(
   level: "info" | "warn" | "error",
@@ -539,7 +539,7 @@ export function normalizeBriefOutput(raw: unknown): BriefOutput {
   return BriefOutputSchema.parse(trimmed);
 }
 
-export function getStructuredResponseMetadata(response: FinishInfo) {
+function getStructuredResponseMetadata(response: FinishInfo) {
   return {
     finishReason: response.rawFinishReason ?? response.finishReason,
     finishMessage: response.finishMessage,
@@ -549,7 +549,7 @@ export function getStructuredResponseMetadata(response: FinishInfo) {
 }
 
 /** Throws a retryable "bad_output" error when the model stopped abnormally. */
-export function assertStructuredResponseCompleted(
+function assertStructuredResponseCompleted(
   response: FinishInfo,
   provider = "ai",
 ) {

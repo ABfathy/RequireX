@@ -1,6 +1,6 @@
 import { inflateSync } from "node:zlib";
 
-const STREAM_START_PATTERN = /<<(?:.|\n|\r)*?>>\s*stream\r?\n?/g;
+const STREAM_START_PATTERN = /<<[\s\S]*?>>\s*stream\r?\n?/g;
 const TEXT_OBJECT_PATTERN = /BT(?:.|\n|\r)*?ET/g;
 const SUPPORTED_FILTER_PATTERN = /\/(ASCII85Decode|A85|FlateDecode|Fl)\b/g;
 

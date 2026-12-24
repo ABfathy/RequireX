@@ -193,7 +193,7 @@ export class DiagramGenerationError extends Error {
   }
 }
 
-export function isDiagramGenerationError(
+function isDiagramGenerationError(
   error: unknown,
 ): error is DiagramGenerationError {
   return error instanceof DiagramGenerationError;
@@ -351,7 +351,7 @@ function parseDiagramResponse(
 }
 
 /** Throws a DiagramGenerationError when the code isn't valid for the type. */
-export async function assertValidDiagram(
+async function assertValidDiagram(
   diagramType: DiagramType,
   mermaidCode: string,
   attempt = 0,

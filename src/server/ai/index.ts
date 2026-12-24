@@ -3,7 +3,6 @@ import { GoogleProvider } from "./providers/google";
 import { OpenAICompatibleProvider } from "./providers/openai-compatible";
 import type { AIProvider } from "./types";
 
-export { describeAIConfig, resolveAIConfig } from "./config";
 export type * from "./types";
 
 let cached: AIProvider | null = null;
@@ -29,9 +28,4 @@ export function getAIProvider(): AIProvider {
   });
 
   return cached;
-}
-
-/** Test hook. */
-export function setAIProviderForTesting(provider: AIProvider | null) {
-  cached = provider;
 }

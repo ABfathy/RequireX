@@ -7,7 +7,7 @@
  * responses — into an {@link ApiError} with a message fit for the UI.
  */
 
-export class ApiError extends Error {
+class ApiError extends Error {
   readonly name = "ApiError";
 
   constructor(

@@ -21,7 +21,7 @@ import type {
 const FINALIZED_PERSIST_TRANSACTION_TIMEOUT_MS = 20_000;
 const FINALIZED_PERSIST_TRANSACTION_MAX_WAIT_MS = 10_000;
 
-export class FinalizedDocumentGenerationError extends Error {
+class FinalizedDocumentGenerationError extends Error {
   constructor(
     message: string,
     readonly status = 400,

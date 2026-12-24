@@ -18,7 +18,6 @@ import {
 } from "@/server/services/brief-pipeline";
 import { processSessionFileSources } from "@/server/services/source-processing";
 
-export { BriefPipelineError };
 export type { StreamEvent };
 
 export type RunBriefRevisionInput = {
@@ -30,7 +29,7 @@ export type RunBriefRevisionInput = {
   requestedBy: string;
 };
 
-export function serializeCurrentBrief(snapshot: {
+function serializeCurrentBrief(snapshot: {
   claims: Array<{ section: string; text: string; confidence: string }>;
   questions: Array<{ section: string; text: string; reason: string }>;
 }): string {

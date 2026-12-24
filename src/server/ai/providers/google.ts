@@ -114,7 +114,7 @@ function toContents(messages: AIMessage[]) {
   }));
 }
 
-export function classifyGoogleError(
+function classifyGoogleError(
   error: unknown,
   provider: "gemini" | "vertex",
 ): AIProviderError {
