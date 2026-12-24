@@ -6,6 +6,7 @@ import {
   FinalizedScreen,
   RevisionsScreen,
 } from "@/components/landing/feature-screens";
+import { FoldFade } from "@/components/landing/hero-fold";
 import { ProductShowcase } from "@/components/landing/product-showcase";
 import { PrefetchApp } from "@/components/prefetch-app";
 import { ThemeToggle } from "@/components/theme-toggle";
@@ -20,7 +21,10 @@ export default function HomePage() {
         <ThemeToggle />
       </div>
 
-      <section className="flex min-h-[calc(100svh-3rem)] flex-col items-center justify-center py-16">
+      <FoldFade />
+
+      {/* Leaves room for the product window to peek above the fold. */}
+      <section className="flex min-h-[calc(100svh-clamp(200px,30svh,300px))] flex-col items-center justify-center py-14">
         <div className="w-full max-w-[480px]">
           <div className="mb-8 flex items-center gap-2.5">
             <RxLogo size={28} className="text-accent" />

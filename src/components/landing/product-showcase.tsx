@@ -26,7 +26,10 @@ const GENERATION_MS = SHOWCASE_LINES.length * LINE_STEP_MS + 300;
  */
 export function ProductShowcase() {
   const ref = useRef<HTMLElement>(null);
+  // The brief starts streaming while the window only peeks above the fold;
+  // the floating panes wait until most of the composition is on screen.
   const started = useInView(ref);
+  const settled = useInView(ref, 0.55);
   const [generated, setGenerated] = useState(false);
 
   useEffect(() => {
@@ -51,14 +54,14 @@ export function ProductShowcase() {
 
         <FloatingPane
           className="absolute top-[300px] right-0 hidden w-[264px] xl:block"
-          style={reveal(started, GENERATION_MS * 0.55)}
+          style={reveal(settled && generated, 0)}
         >
           <DiagramPane />
         </FloatingPane>
 
         <FloatingPane
           className="relative mt-4 md:absolute md:right-6 md:bottom-0 md:mt-0 md:w-[312px] xl:right-auto xl:-left-12 xl:w-[260px]"
-          style={reveal(generated, 120)}
+          style={reveal(settled && generated, 160)}
         >
           <ClientPane />
         </FloatingPane>
