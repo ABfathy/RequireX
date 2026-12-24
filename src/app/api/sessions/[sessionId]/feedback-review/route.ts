@@ -1,37 +1,33 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import { prisma } from "@/lib/prisma";
-import {
-  isInternalAuthorizationError,
-  requireInternalAuth,
-} from "@/server/auth/internal";
+import { requireSessionAccess } from "@/server/auth/access";
+import { requireInternalAuth } from "@/server/auth/internal";
+import { apiRoute, readJson } from "@/server/http/route";
 
-type RouteContext = { params: Promise<{ sessionId: string }> };
+type Ctx = { params: Promise<{ sessionId: string }> };
 
 const FeedbackReviewSchema = z.object({
-  items: z.array(
-    z.object({
-      type: z.enum(["comment", "answer"]),
-      id: z.string().uuid(),
-      status: z.enum(["PENDING", "ACCEPTED", "DECLINED"]),
-    }),
-  ).min(1),
+  items: z
+    .array(
+      z.object({
+        type: z.enum(["comment", "answer"]),
+        id: z.string().uuid(),
+        status: z.enum(["PENDING", "ACCEPTED", "DECLINED"]),
+      }),
+    )
+    .min(1),
 });
 
-export async function PATCH(req: NextRequest, { params }: RouteContext) {
-  try {
-    await requireInternalAuth();
+export const PATCH = apiRoute<Ctx>(
+  "api.sessions.feedback-review.patch",
+  async (req, { params }) => {
+    const auth = await requireInternalAuth();
     const { sessionId } = await params;
+    await requireSessionAccess(sessionId, auth.clerkUserId);
 
-    const body = await req.json();
-    const parsed = FeedbackReviewSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: "Invalid request", issues: parsed.error.issues },
-        { status: 400 },
-      );
-    }
+    const parsed = { data: await readJson(req, FeedbackReviewSchema) };
 
     const commentItems = parsed.data.items.filter((i) => i.type === "comment");
     const answerItems = parsed.data.items.filter((i) => i.type === "answer");
@@ -39,7 +35,10 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
     if (commentItems.length > 0) {
       const commentIds = commentItems.map((i) => i.id);
       const validComments = await prisma.briefComment.findMany({
-        where: { id: { in: commentIds }, snapshot: { session: { id: sessionId } } },
+        where: {
+          id: { in: commentIds },
+          snapshot: { session: { id: sessionId } },
+        },
         select: { id: true },
       });
       const validIds = new Set(validComments.map((c) => c.id));
@@ -59,7 +58,10 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
     if (answerItems.length > 0) {
       const answerIds = answerItems.map((i) => i.id);
       const validAnswers = await prisma.followUpAnswer.findMany({
-        where: { id: { in: answerIds }, snapshot: { session: { id: sessionId } } },
+        where: {
+          id: { in: answerIds },
+          snapshot: { session: { id: sessionId } },
+        },
         select: { id: true },
       });
       const validIds = new Set(validAnswers.map((a) => a.id));
@@ -77,14 +79,6 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
     }
 
     return NextResponse.json({ ok: true });
-  } catch (error) {
-    if (isInternalAuthorizationError(error)) {
-      return NextResponse.json(
-        { error: error.code, message: error.message },
-        { status: error.status },
-      );
-    }
-    console.error({ scope: "api.sessions.feedback-review.patch", error });
-    return NextResponse.json({ error: "UPDATE_FAILED" }, { status: 500 });
-  }
-}
+  },
+  { fallbackMessage: "Failed to update feedback review." },
+);

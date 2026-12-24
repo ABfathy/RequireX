@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { errorMessage } from "@/lib/api-client";
 
 interface CommentThreadProps {
   isOpen: boolean;
@@ -35,9 +36,7 @@ function CommentThread({
       setError(
         typeof err === "string"
           ? err
-          : err instanceof Error
-            ? err.message
-            : "Something went wrong. Please try again.",
+          : errorMessage(err, "Something went wrong. Please try again."),
       );
     } finally {
       setIsSubmitting(false);

@@ -1,36 +1,25 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 
 import { prisma } from "@/lib/prisma";
-import {
-  isInternalAuthorizationError,
-  requireInternalAuth,
-} from "@/server/auth";
+import { requireInternalAuth } from "@/server/auth";
+import { requireJobAccess } from "@/server/auth/access";
+import { apiRoute } from "@/server/http/route";
 
-type RouteContext = { params: Promise<{ jobId: string }> };
+type Ctx = { params: Promise<{ jobId: string }> };
 
-export async function GET(_req: NextRequest, { params }: RouteContext) {
-  try {
-    await requireInternalAuth();
+export const GET = apiRoute<Ctx>(
+  "api.jobs.get",
+  async (_request, { params }) => {
+    const auth = await requireInternalAuth();
     const { jobId } = await params;
+    await requireJobAccess(jobId, auth.clerkUserId);
 
-    const job = await prisma.processingJob.findUnique({
+    const job = await prisma.processingJob.findUniqueOrThrow({
       where: { id: jobId },
+      // errorMessage is stored user-safe (see brief-pipeline markJobFailed).
       select: { id: true, status: true, errorCode: true, errorMessage: true },
     });
-
-    if (!job) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
-    }
-
     return NextResponse.json(job);
-  } catch (err) {
-    if (isInternalAuthorizationError(err)) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-    console.error({ scope: "api.jobs.get", err });
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 },
-    );
-  }
-}
+  },
+  { fallbackMessage: "Failed to load job status." },
+);

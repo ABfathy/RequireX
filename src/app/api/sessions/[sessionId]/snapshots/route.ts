@@ -1,26 +1,19 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 
-import {
-  isInternalAuthorizationError,
-  requireInternalAuth,
-} from "@/server/auth";
+import { requireInternalAuth } from "@/server/auth";
+import { requireSessionAccess } from "@/server/auth/access";
+import { apiRoute } from "@/server/http/route";
 import { getAllSnapshots } from "@/server/services/snapshot";
 
-type RouteContext = { params: Promise<{ sessionId: string }> };
+type Ctx = { params: Promise<{ sessionId: string }> };
 
-export async function GET(_req: NextRequest, { params }: RouteContext) {
-  try {
-    await requireInternalAuth();
+export const GET = apiRoute<Ctx>(
+  "api.sessions.snapshots.get",
+  async (_request, { params }) => {
+    const auth = await requireInternalAuth();
     const { sessionId } = await params;
-    const snapshots = await getAllSnapshots(sessionId);
-    return NextResponse.json({ snapshots });
-  } catch (err) {
-    if (isInternalAuthorizationError(err)) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 },
-    );
-  }
-}
+    await requireSessionAccess(sessionId, auth.clerkUserId);
+    return NextResponse.json({ snapshots: await getAllSnapshots(sessionId) });
+  },
+  { fallbackMessage: "Failed to load brief versions." },
+);

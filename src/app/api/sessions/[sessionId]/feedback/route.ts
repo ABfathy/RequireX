@@ -1,21 +1,23 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 
 import { prisma } from "@/lib/prisma";
-import {
-  isInternalAuthorizationError,
-  requireInternalAuth,
-} from "@/server/auth/internal";
+import { requireSessionAccess } from "@/server/auth/access";
+import { requireInternalAuth } from "@/server/auth/internal";
+import { BadRequestError, NotFoundError } from "@/server/errors";
+import { apiRoute } from "@/server/http/route";
 
-type RouteContext = { params: Promise<{ sessionId: string }> };
+type Ctx = { params: Promise<{ sessionId: string }> };
 
-export async function GET(req: NextRequest, { params }: RouteContext) {
-  try {
-    await requireInternalAuth();
+export const GET = apiRoute<Ctx>(
+  "api.sessions.feedback.get",
+  async (req, { params }) => {
+    const auth = await requireInternalAuth();
     const { sessionId } = await params;
+    await requireSessionAccess(sessionId, auth.clerkUserId);
     const snapshotId = req.nextUrl.searchParams.get("snapshotId");
 
     if (!snapshotId) {
-      return NextResponse.json({ error: "snapshotId required" }, { status: 400 });
+      throw new BadRequestError("snapshotId query parameter is required.");
     }
 
     const snapshot = await prisma.briefSnapshot.findFirst({
@@ -24,7 +26,7 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
     });
 
     if (!snapshot) {
-      return NextResponse.json({ error: "Snapshot not found" }, { status: 404 });
+      throw new NotFoundError("Snapshot", "SNAPSHOT_NOT_FOUND");
     }
 
     const [answers, comments] = await Promise.all([
@@ -58,14 +60,6 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
     ]);
 
     return NextResponse.json({ answers, comments });
-  } catch (error) {
-    if (isInternalAuthorizationError(error)) {
-      return NextResponse.json(
-        { error: error.code, message: error.message },
-        { status: error.status },
-      );
-    }
-    console.error({ scope: "api.sessions.feedback.get", error });
-    return NextResponse.json({ error: "FETCH_FAILED" }, { status: 500 });
-  }
-}
+  },
+  { fallbackMessage: "Failed to load client feedback." },
+);

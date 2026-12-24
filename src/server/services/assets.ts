@@ -1,4 +1,6 @@
 import { prisma } from "@/lib/prisma";
+import { AppError } from "@/server/errors";
+import { deleteStoredFiles } from "@/server/storage";
 import { TEXT_MAX_CHARS } from "@/server/validators/assets";
 
 import {
@@ -6,16 +8,23 @@ import {
   SourceType,
 } from "../../../generated/prisma/client";
 
-export class AssetNotFoundError extends Error {
+export class AssetNotFoundError extends AppError {
   constructor(assetId: string) {
-    super(`SourceAsset not found: ${assetId}`);
+    super("ASSET_NOT_FOUND", "Source not found.", {
+      status: 404,
+      details: { assetId },
+    });
     this.name = "AssetNotFoundError";
   }
 }
 
-export class AssetDeleteForbiddenError extends Error {
+export class AssetDeleteForbiddenError extends AppError {
   constructor(status: SourceAssetStatus) {
-    super(`Cannot delete asset with status: ${status}`);
+    super(
+      "ASSET_LOCKED",
+      "This source has already been processed into a brief and can't be deleted.",
+      { status: 409, details: { assetStatus: status } },
+    );
     this.name = "AssetDeleteForbiddenError";
   }
 }
@@ -61,8 +70,10 @@ type PersistTextAssetParams = {
 
 export async function persistTextAsset(params: PersistTextAssetParams) {
   if (params.textContent.length > TEXT_MAX_CHARS) {
-    throw new Error(
-      `Text content exceeds maximum of ${TEXT_MAX_CHARS} characters`,
+    throw new AppError(
+      "TEXT_TOO_LONG",
+      `Text sources are limited to ${TEXT_MAX_CHARS.toLocaleString("en-US")} characters.`,
+      { status: 413 },
     );
   }
 
@@ -103,7 +114,7 @@ const DELETABLE_STATUSES: SourceAssetStatus[] = ["UPLOADED", "FAILED"];
 export async function deleteAsset(assetId: string) {
   const asset = await prisma.sourceAsset.findUnique({
     where: { id: assetId },
-    select: { id: true, status: true },
+    select: { id: true, status: true, utKey: true },
   });
 
   if (!asset) {
@@ -115,6 +126,19 @@ export async function deleteAsset(assetId: string) {
   }
 
   await prisma.sourceAsset.delete({ where: { id: assetId } });
+
+  // Best effort: an orphaned file is harmless, a failed delete shouldn't
+  // resurrect the source in the UI.
+  if (asset.utKey) {
+    await deleteStoredFiles([asset.utKey]).catch((error: unknown) => {
+      console.warn({
+        scope: "assets.delete",
+        message: "Failed to delete stored file for source.",
+        assetId,
+        errorMessage: error instanceof Error ? error.message : String(error),
+      });
+    });
+  }
 }
 
 export async function updateAssetLabel(assetId: string, displayLabel: string) {

@@ -1,39 +1,30 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 
 import { snapshotToDocLines } from "@/lib/snapshot-to-doclines";
-import {
-  isInternalAuthorizationError,
-  requireInternalAuth,
-} from "@/server/auth";
+import { requireInternalAuth } from "@/server/auth";
+import { requireSnapshotAccess } from "@/server/auth/access";
+import { NotFoundError } from "@/server/errors";
+import { apiRoute } from "@/server/http/route";
 import { getSnapshotById } from "@/server/services/snapshot";
 
-type RouteContext = { params: Promise<{ snapshotId: string }> };
+type Ctx = { params: Promise<{ snapshotId: string }> };
 
-export async function GET(_req: NextRequest, { params }: RouteContext) {
-  try {
-    await requireInternalAuth();
+export const GET = apiRoute<Ctx>(
+  "api.snapshots.get",
+  async (_request, { params }) => {
+    const auth = await requireInternalAuth();
     const { snapshotId } = await params;
+    await requireSnapshotAccess(snapshotId, auth.clerkUserId);
 
     const snapshot = await getSnapshotById(snapshotId);
-    if (!snapshot) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
-    }
+    if (!snapshot) throw new NotFoundError("Snapshot", "SNAPSHOT_NOT_FOUND");
 
-    const lines = snapshotToDocLines(snapshot);
     return NextResponse.json({
-      lines,
+      lines: snapshotToDocLines(snapshot),
       version: snapshot.version,
       documentType: snapshot.documentType,
       status: snapshot.status,
     });
-  } catch (err) {
-    if (isInternalAuthorizationError(err)) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-    console.error({ scope: "api.snapshots.get", err });
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 },
-    );
-  }
-}
+  },
+  { fallbackMessage: "Failed to load the brief." },
+);
