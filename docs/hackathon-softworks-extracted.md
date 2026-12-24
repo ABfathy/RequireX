@@ -1,6 +1,6 @@
 # Softworks x AISprint Hackathon Brief
 
-Source: [hackathon-softworks.pdf](/Users/abdallah/repos/EUI-hackathon-2026/hackathon-softworks.pdf)
+Source: [hackathon-softworks.pdf](hackathon-softworks.pdf)
 
 This is a clean extraction of the full 7-slide deck, with the actual build requirements pulled out so implementation can start immediately.
 
