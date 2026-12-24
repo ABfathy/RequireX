@@ -1,31 +1,37 @@
 "use client";
 
+import { Check } from "lucide-react";
 import { useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/api-client";
 
 interface QuestionBlockProps {
-  question: string;
-  /** Async handler owned by the page. Throw a string message to surface an inline error. */
-  onSubmitAnswer?: (answer: string) => Promise<void>;
+  /** Async handler owned by the page. Throw to surface an inline error. */
+  onSubmitAnswer: (answer: string) => Promise<void>;
 }
 
-function QuestionBlock({ question, onSubmitAnswer }: QuestionBlockProps) {
+const fieldClass =
+  "w-full resize-y rounded-md border border-border bg-surface-1 px-3 py-2 font-sans text-[14px] leading-relaxed text-fg-1 placeholder:text-fg-4 transition-[border-color,box-shadow] duration-fast ease-out-app focus-visible:border-border-focus focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-ring disabled:opacity-50";
+
+/** Answer field for a follow-up question. */
+function QuestionBlock({ onSubmitAnswer }: QuestionBlockProps) {
   const textareaId = useId();
+  const errorId = useId();
   const [answerText, setAnswerText] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = async () => {
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
     const body = answerText.trim();
     if (!body || isSubmitting) return;
 
     setError(null);
     setIsSubmitting(true);
     try {
-      await onSubmitAnswer?.(body);
+      await onSubmitAnswer(body);
       setSubmitted(true);
     } catch (err) {
       setError(
@@ -40,56 +46,57 @@ function QuestionBlock({ question, onSubmitAnswer }: QuestionBlockProps) {
 
   if (submitted) {
     return (
-      <div className="mt-2.5 p-2.5 px-3 rounded-md border border-success/30 bg-success-subtle">
-        <div className="text-[10px] font-medium uppercase tracking-[0.07em] text-success mb-1">
-          Answer submitted
-        </div>
-        <div className="text-[12.5px] text-fg-1 leading-normal p-1.5 px-[9px] bg-surface-2 rounded-sm border border-border break-words">
+      <div className="mt-4 rounded-md bg-surface-1 px-3 py-2.5">
+        <p className="flex items-center gap-1.5 text-[12.5px] font-medium text-success">
+          <Check size={14} strokeWidth={2} aria-hidden="true" />
+          Answer sent
+        </p>
+        <p className="mt-1 whitespace-pre-wrap text-[14px] leading-relaxed text-fg-2 break-words">
           {answerText}
-        </div>
+        </p>
       </div>
     );
   }
 
   return (
-    <div className="mt-2.5 p-2.5 px-3 rounded-md border border-warning/30 bg-warning-subtle">
-      <div className="text-[10px] font-medium uppercase tracking-[0.07em] text-warning mb-1">
-        Question
-      </div>
-      <div className="text-[12.5px] text-fg-2 leading-normal mb-2 break-words">
-        {question}
-      </div>
-      <label htmlFor={textareaId} className="sr-only">
+    <form onSubmit={handleSubmit} className="mt-4">
+      <label
+        htmlFor={textareaId}
+        className="text-[12.5px] font-medium text-fg-3"
+      >
         Your answer
       </label>
       <textarea
         id={textareaId}
-        className="w-full bg-surface-1 border border-border rounded-sm p-1.5 px-[9px] font-sans text-[12.5px] text-fg-1 resize-none transition-colors duration-fast ease-out-app focus-visible:outline-none focus-visible:border-border-focus focus-visible:ring-1 focus-visible:ring-accent placeholder:text-fg-4 disabled:opacity-50"
-        rows={2}
+        className={`${fieldClass} mt-1.5 min-h-[76px]`}
+        rows={3}
         placeholder="Type your answer…"
         value={answerText}
         onChange={(e) => setAnswerText(e.target.value)}
         autoComplete="off"
         disabled={isSubmitting}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
       />
       {error && (
-        <p className="text-[11.5px] text-danger leading-snug mt-1">{error}</p>
+        <p id={errorId} role="alert" className="mt-1.5 text-[13px] text-danger">
+          {error}
+        </p>
       )}
       {answerText.trim() && (
-        <div className="mt-1.5">
+        <div className="mt-2 flex justify-end">
           <Button
-            variant="default"
-            size="sm"
-            onClick={handleSubmit}
+            type="submit"
+            size="md"
             disabled={isSubmitting}
             aria-busy={isSubmitting}
           >
-            {isSubmitting ? "Submitting…" : "Submit answer"}
+            {isSubmitting ? "Sending…" : "Send answer"}
           </Button>
         </div>
       )}
-    </div>
+    </form>
   );
 }
 
-export { QuestionBlock };
+export { fieldClass, QuestionBlock };

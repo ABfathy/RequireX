@@ -791,6 +791,8 @@ interface ChatBarProps {
   onClearDiagramType?: () => void;
   onSelectDiagramType?: (type: string) => void;
   diagramError?: string | null;
+  /** Explains why editing is unavailable (e.g. the demo). */
+  readOnlyNotice?: string;
 }
 
 const DIAGRAM_TYPE_LABELS: Record<string, string> = {
@@ -813,6 +815,7 @@ function ChatBar({
   onClearDiagramType,
   onSelectDiagramType,
   diagramError,
+  readOnlyNotice,
 }: ChatBarProps) {
   const [value, setValue] = useState("");
   const [sending, setSending] = useState(false);
@@ -947,15 +950,17 @@ function ChatBar({
             }
           }}
           placeholder={
-            revising
-              ? "Revising brief…"
-              : selectedDiagramType
-                ? "Describe any context for this diagram…"
-                : canChat
-                  ? "Ask about requirements, request changes…"
-                  : canGenerateDiagrams
-                    ? "Select a tool to generate a diagram"
-                    : "Generate a brief first to start chatting"
+            readOnlyNotice
+              ? readOnlyNotice
+              : revising
+                ? "Revising brief…"
+                : selectedDiagramType
+                  ? "Describe any context for this diagram…"
+                  : canChat
+                    ? "Ask about requirements, request changes…"
+                    : canGenerateDiagrams
+                      ? "Select a tool to generate a diagram"
+                      : "Generate a brief first to start chatting"
           }
           disabled={inputDisabled}
           className="w-full bg-transparent text-[13px] px-4 pt-3 pb-2 focus-visible:outline-none disabled:opacity-50"
@@ -1002,13 +1007,15 @@ function ChatBar({
             )}
             <IconButton
               label={
-                !onSendMessage
-                  ? "Generate a brief first to start chatting"
-                  : !canChat && !selectedDiagramType
-                    ? "Select a tool or generate a brief to chat"
-                    : sending || revising
-                      ? "Sending…"
-                      : "Send message"
+                readOnlyNotice
+                  ? readOnlyNotice
+                  : !onSendMessage
+                    ? "Generate a brief first to start chatting"
+                    : !canChat && !selectedDiagramType
+                      ? "Select a tool or generate a brief to chat"
+                      : sending || revising
+                        ? "Sending…"
+                        : "Send message"
               }
               onClick={() => void handleSend()}
               disabled={sendDisabled}
@@ -1068,6 +1075,8 @@ export interface DocViewProps {
   onSendMessage?: (msg: string, selectionText?: string) => Promise<void>;
   canChat?: boolean;
   canGenerateDiagrams?: boolean;
+  /** Explains why editing is unavailable (e.g. the demo). */
+  readOnlyNotice?: string;
   revising?: boolean;
   selectedDiagramType?: string | null;
   onClearDiagramType?: () => void;
@@ -1124,6 +1133,7 @@ export function DocView({
   onClearSelection,
   onSendMessage,
   canChat = false,
+  readOnlyNotice,
   canGenerateDiagrams = false,
   revising = false,
   onUpdateLine,
@@ -1266,7 +1276,7 @@ export function DocView({
     >
       {/* Topbar */}
       <div
-        className="flex flex-wrap items-center min-h-8 px-4 max-md:px-3 py-1 max-md:py-2 gap-3 max-md:gap-x-2 max-md:gap-y-1.5 shrink-0 border-b"
+        className="@container flex flex-wrap items-center min-h-8 px-4 max-md:px-3 py-1 max-md:py-2 gap-3 max-md:gap-x-2 max-md:gap-y-1.5 shrink-0 border-b"
         style={{ background: "var(--surface-1)", borderColor: "var(--border)" }}
       >
         {/* Breadcrumbs */}
@@ -1277,7 +1287,7 @@ export function DocView({
           {projectName && (
             <>
               <span
-                className="min-w-0 shrink truncate max-w-[180px] font-medium"
+                className="min-w-0 shrink truncate max-w-[180px] font-medium @max-[520px]:hidden"
                 style={{ color: "var(--fg-secondary)" }}
               >
                 {projectName}
@@ -1286,7 +1296,7 @@ export function DocView({
                 <Icons.ChevronRight
                   size={11}
                   aria-hidden="true"
-                  className="shrink-0 opacity-40"
+                  className="shrink-0 opacity-40 @max-[520px]:hidden"
                 />
               )}
             </>
@@ -1347,6 +1357,7 @@ export function DocView({
             ) : (
               <button
                 type="button"
+                aria-label="Filter requirements"
                 onClick={() => setFilterOpen(true)}
                 className="inline-flex items-center gap-1 h-[24px] px-2.5 rounded-[6px] text-[11px] transition-[color,background-color,transform,scale] duration-[120ms] hover:bg-[var(--surface-3)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-ring)] cursor-pointer whitespace-nowrap"
                 style={{
@@ -1354,18 +1365,21 @@ export function DocView({
                 }}
               >
                 <Icons.Filter size={11} aria-hidden="true" />
-                <span className="max-md:hidden">Filter</span>
+                <span className="max-md:hidden @max-[600px]:hidden">
+                  Filter
+                </span>
               </button>
             )}
             {hasSnapshot && !!snapshotId && !!onShareBrief && (
               <button
                 type="button"
+                aria-label="Share with client"
                 onClick={onShareBrief}
                 className="inline-flex items-center gap-1 h-[24px] px-2.5 rounded-[6px] text-[11px] transition-[color,background-color,transform,scale] duration-[120ms] hover:bg-[var(--surface-3)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-ring)] cursor-pointer whitespace-nowrap"
                 style={{ color: "var(--fg-secondary)" }}
               >
                 <Icons.Share size={11} aria-hidden="true" />
-                <span className="max-md:hidden">Share</span>
+                <span className="max-md:hidden @max-[600px]:hidden">Share</span>
               </button>
             )}
           </div>
@@ -1375,12 +1389,19 @@ export function DocView({
             <button
               type="button"
               disabled={finalizedDisabled}
-              title={
+              aria-label={
                 finalizing
-                  ? "Finalized document generation in progress"
-                  : finalizedDisabled
-                    ? "Generate a brief first"
-                    : undefined
+                  ? "Creating finalized document"
+                  : "Create finalized document"
+              }
+              title={
+                readOnlyNotice
+                  ? readOnlyNotice
+                  : finalizing
+                    ? "Finalized document generation in progress"
+                    : finalizedDisabled
+                      ? "Generate a brief first"
+                      : undefined
               }
               onClick={onCreateFinalizedDocument}
               className="inline-flex items-center justify-center gap-1.5 h-[26px] px-2.5 rounded-[7px] text-[11px] font-medium transition-[color,background-color,filter,transform,scale] duration-[120ms] hover:brightness-[1.08] active:scale-[0.96] disabled:hover:brightness-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-ring)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap shrink-0"
@@ -1406,24 +1427,35 @@ export function DocView({
                 aria-hidden="true"
                 className={finalizing ? "animate-pulse shrink-0" : "shrink-0"}
               />
-              <span className="max-md:hidden">
-                {finalizing ? "Finalizing..." : "Create Finalized"}
+              <span className="@max-[640px]:hidden">
+                {finalizing ? "Finalizing…" : "Create Finalized"}
               </span>
-              <span className="md:hidden">{finalizing ? "…" : "Finalize"}</span>
+              <span className="@min-[640px]:hidden @max-[460px]:hidden">
+                {finalizing ? "…" : "Finalize"}
+              </span>
             </button>
             <button
               type="button"
               disabled={generateDisabled}
-              title={
+              aria-label={
                 generating
-                  ? "Generation in progress"
-                  : appState === "no-session"
-                    ? "Create a project first"
-                    : appState === "no-sources"
-                      ? "Add at least one source before generating"
-                      : generateDisabled
-                        ? "Cannot generate right now"
-                        : undefined
+                  ? "Generating brief"
+                  : hasSnapshot
+                    ? "Regenerate brief"
+                    : "Generate brief"
+              }
+              title={
+                readOnlyNotice
+                  ? readOnlyNotice
+                  : generating
+                    ? "Generation in progress"
+                    : appState === "no-session"
+                      ? "Create a project first"
+                      : appState === "no-sources"
+                        ? "Add at least one source before generating"
+                        : generateDisabled
+                          ? "Cannot generate right now"
+                          : undefined
               }
               onClick={onGenerateBrief}
               className="inline-flex items-center justify-center gap-1.5 h-[26px] px-2.5 rounded-[7px] text-[11px] font-medium transition-[color,background-color,filter,transform,scale] duration-[120ms] hover:brightness-[1.1] active:scale-[0.96] disabled:hover:brightness-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-ring)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap shrink-0"
@@ -1455,9 +1487,9 @@ export function DocView({
                   className={generating ? "animate-spin shrink-0" : "shrink-0"}
                 />
               )}
-              <span>
+              <span className="@max-[460px]:hidden">
                 {generating
-                  ? "Generating..."
+                  ? "Generating…"
                   : hasSnapshot
                     ? "Regenerate"
                     : "Generate Brief"}
@@ -1739,6 +1771,7 @@ export function DocView({
           onClearDiagramType={onClearDiagramType}
           onSelectDiagramType={onSelectDiagramType}
           diagramError={diagramError}
+          readOnlyNotice={readOnlyNotice}
         />
       )}
     </div>

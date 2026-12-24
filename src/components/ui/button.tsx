@@ -23,6 +23,8 @@ const buttonVariants = cva(
         default: "h-[26px] px-[11px] text-[12.5px] rounded-md",
         sm: "h-[22px] px-2 text-[11.5px] rounded-sm",
         lg: "h-[30px] px-[14px] text-[13px] rounded-md",
+        /** Comfortable size for client-facing pages (36px hit area). */
+        md: "h-9 px-4 text-[13px] rounded-md",
         icon: "h-6 w-6 rounded-sm",
       },
     },

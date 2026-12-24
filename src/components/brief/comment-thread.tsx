@@ -1,14 +1,16 @@
 "use client";
 
-import { useId, useState } from "react";
+import { Check } from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
 
+import { fieldClass } from "@/components/brief/question-block";
 import { Button } from "@/components/ui/button";
 import { errorMessage } from "@/lib/api-client";
 
 interface CommentThreadProps {
   isOpen: boolean;
   onClose: () => void;
-  /** Async handler owned by the page. Throw a string message to surface an inline error. */
+  /** Async handler owned by the page. Throw to surface an inline error. */
   onSubmitComment?: (body: string) => Promise<void>;
 }
 
@@ -18,12 +20,20 @@ function CommentThread({
   onSubmitComment,
 }: CommentThreadProps) {
   const textareaId = useId();
+  const errorId = useId();
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [commentText, setCommentText] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = async () => {
+  // Move focus into the field when the composer opens.
+  useEffect(() => {
+    if (isOpen && !submitted) textareaRef.current?.focus();
+  }, [isOpen, submitted]);
+
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
     const body = commentText.trim();
     if (!body || isSubmitting) return;
 
@@ -43,76 +53,78 @@ function CommentThread({
     }
   };
 
-  if (!isOpen && !submitted) return null;
+  const cancel = () => {
+    if (isSubmitting) return;
+    onClose();
+    setCommentText("");
+    setError(null);
+  };
+
+  if (submitted) {
+    return (
+      <div className="mt-4 rounded-md bg-surface-1 px-3 py-2.5">
+        <p className="flex items-center gap-1.5 text-[12.5px] font-medium text-fg-3">
+          <Check size={14} strokeWidth={2} aria-hidden="true" />
+          Your comment
+        </p>
+        <p className="mt-1 whitespace-pre-wrap text-[14px] leading-relaxed text-fg-2 break-words">
+          {commentText}
+        </p>
+      </div>
+    );
+  }
+
+  if (!isOpen) return null;
 
   return (
-    <div className="mt-3 pt-2.5 border-t border-border flex flex-col gap-2">
-      {submitted ? (
-        <div className="flex gap-2 items-start">
-          <div className="w-6 h-6 rounded-full bg-surface-3 shrink-0 grid place-items-center text-[10px] text-fg-3 font-medium">
-            CL
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="text-[10px] text-fg-4 font-medium uppercase tracking-[0.06em]">
-              Client · just now
-            </div>
-            <div className="text-[12.5px] text-fg-2 leading-normal">
-              {commentText}
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="flex gap-2 items-start">
-          <div className="w-6 h-6 rounded-full bg-surface-3 shrink-0 grid place-items-center text-[10px] text-fg-3 font-medium">
-            CL
-          </div>
-          <div className="flex-1 flex flex-col gap-1.5">
-            <label htmlFor={textareaId} className="sr-only">
-              Comment
-            </label>
-            <textarea
-              id={textareaId}
-              className="w-full bg-surface-1 border border-border rounded-md p-[7px] px-2.5 font-sans text-[12.5px] text-fg-1 resize-none min-h-9 transition-colors duration-fast ease-out-app focus-visible:outline-none focus-visible:border-border-strong focus-visible:ring-1 focus-visible:ring-accent placeholder:text-fg-4 disabled:opacity-50"
-              rows={2}
-              placeholder="Add a comment or suggest a change…"
-              value={commentText}
-              onChange={(e) => setCommentText(e.target.value)}
-              autoComplete="off"
-              disabled={isSubmitting}
-            />
-            {error && (
-              <p className="text-[11.5px] text-danger leading-snug">{error}</p>
-            )}
-            {commentText.trim() && (
-              <div className="flex gap-1.5">
-                <Button
-                  variant="default"
-                  size="sm"
-                  onClick={handleSubmit}
-                  disabled={isSubmitting}
-                  aria-busy={isSubmitting}
-                >
-                  {isSubmitting ? "Submitting…" : "Submit"}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={isSubmitting}
-                  onClick={() => {
-                    if (isSubmitting) return;
-                    onClose();
-                    setCommentText("");
-                    setError(null);
-                  }}
-                >
-                  Cancel
-                </Button>
-              </div>
-            )}
-          </div>
-        </div>
+    <form
+      onSubmit={handleSubmit}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") cancel();
+      }}
+      className="mt-4"
+    >
+      <label htmlFor={textareaId} className="sr-only">
+        Comment
+      </label>
+      <textarea
+        ref={textareaRef}
+        id={textareaId}
+        className={`${fieldClass} min-h-[76px]`}
+        rows={3}
+        placeholder="What should change, or what's missing?"
+        value={commentText}
+        onChange={(e) => setCommentText(e.target.value)}
+        autoComplete="off"
+        disabled={isSubmitting}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
+      />
+      {error && (
+        <p id={errorId} role="alert" className="mt-1.5 text-[13px] text-danger">
+          {error}
+        </p>
       )}
-    </div>
+      <div className="mt-2 flex justify-end gap-2">
+        <Button
+          type="button"
+          variant="ghost"
+          size="md"
+          onClick={cancel}
+          disabled={isSubmitting}
+        >
+          Cancel
+        </Button>
+        <Button
+          type="submit"
+          size="md"
+          disabled={isSubmitting || !commentText.trim()}
+          aria-busy={isSubmitting}
+        >
+          {isSubmitting ? "Sending…" : "Send comment"}
+        </Button>
+      </div>
+    </form>
   );
 }
 

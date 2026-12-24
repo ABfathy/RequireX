@@ -4,9 +4,7 @@ import type { Revision } from "@/components/brief/revision-panel";
 import type {
   BriefClaimSection,
   BriefCommentSection,
-  BriefConfidence,
   BriefQuestionSection,
-  BriefQuestionStatus,
   RevisionEventType,
 } from "../../../../../generated/prisma/client";
 
@@ -46,39 +44,16 @@ const QUESTION_SECTION_TO_COMMENT: Record<
   FOLLOW_UP_QUESTIONS: "FOLLOW_UP_QUESTIONS",
 };
 
-const CONFIDENCE_TO_STATUS: Record<BriefConfidence, string> = {
-  HIGH: "approved",
-  MEDIUM: "in-review",
-  LOW: "draft",
-};
-
-const QUESTION_STATUS_TO_STATUS: Record<BriefQuestionStatus, string> = {
-  OPEN: "in-review",
-  ANSWERED: "approved",
-  RESOLVED: "approved",
-};
-
-export function claimToRequirement(
-  claim: {
-    id: string;
-    section: BriefClaimSection;
-    orderIndex: number;
-    text: string;
-    confidence: BriefConfidence;
-  },
-  options?: { showStatus?: boolean },
-): Requirement {
+export function claimToRequirement(claim: {
+  id: string;
+  section: BriefClaimSection;
+  text: string;
+}): Requirement {
   return {
-    id: `REQ-${String(claim.orderIndex).padStart(4, "0")}`,
+    id: claim.id,
     section: CLAIM_SECTION_LABEL[claim.section],
     commentSection: CLAIM_SECTION_TO_COMMENT[claim.section],
-    title: "",
     body: claim.text,
-    status:
-      options?.showStatus === false
-        ? undefined
-        : CONFIDENCE_TO_STATUS[claim.confidence],
-    tags: [],
     claimId: claim.id,
   };
 }
@@ -86,20 +61,16 @@ export function claimToRequirement(
 export function questionToRequirement(question: {
   id: string;
   section: BriefQuestionSection;
-  orderIndex: number;
   text: string;
   reason: string;
-  status: BriefQuestionStatus;
 }): Requirement {
   return {
-    id: `Q-${String(question.orderIndex).padStart(4, "0")}`,
+    id: question.id,
     section: QUESTION_SECTION_LABEL[question.section],
     commentSection: QUESTION_SECTION_TO_COMMENT[question.section],
-    title: "",
     body: question.reason,
     question: question.text,
-    status: QUESTION_STATUS_TO_STATUS[question.status],
-    tags: [],
+    // Only follow-up questions accept answers; ambiguities take comments.
     questionId:
       question.section === "FOLLOW_UP_QUESTIONS" ? question.id : undefined,
   };

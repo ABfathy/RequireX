@@ -1,122 +1,136 @@
 import { Show, SignInButton, SignUpButton, UserButton } from "@clerk/nextjs";
 import Link from "next/link";
 
-import { Icons, RxLogo } from "@/components/icons";
+import { RxLogo } from "@/components/icons";
+import {
+  FinalizedScreen,
+  RevisionsScreen,
+} from "@/components/landing/feature-screens";
+import { ProductShowcase } from "@/components/landing/product-showcase";
 import { PrefetchApp } from "@/components/prefetch-app";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { isLocalAuth } from "@/lib/auth/mode";
+import { cn } from "@/lib/utils";
 
 export default function HomePage() {
   return (
-    <main
-      className="relative min-h-screen flex flex-col items-center justify-center px-6 py-16"
-      style={{ background: "var(--background)" }}
-    >
+    <main className="relative min-h-screen bg-background px-5 pb-24 sm:px-8 sm:pb-32">
       <div className="absolute top-4 right-4">
         <ThemeToggle />
       </div>
-      {/* Center card */}
-      <div className="w-full max-w-[480px]">
-        {/* Brand */}
-        <div className="flex items-center gap-2.5 mb-8">
-          <RxLogo size={28} className="text-[var(--accent)]" />
-          <span
-            className="text-[17px] font-semibold tracking-[-0.01em]"
-            style={{ color: "var(--fg-primary)" }}
-          >
-            RequireX
-          </span>
-        </div>
 
-        {/* Headline */}
-        <h1
-          className="text-[33px] font-semibold leading-[1.15] tracking-[-0.02em] mb-4 text-balance"
-          style={{ color: "var(--fg-primary)" }}
+      <section className="flex min-h-[calc(100svh-3rem)] flex-col items-center justify-center py-16">
+        <div className="w-full max-w-[480px]">
+          <div className="mb-8 flex items-center gap-2.5">
+            <RxLogo size={28} className="text-accent" />
+            <span className="text-[17px] font-semibold tracking-[-0.01em] text-fg-1">
+              RequireX
+            </span>
+          </div>
+
+          <h1 className="mb-4 text-[33px] leading-[1.15] font-semibold tracking-[-0.02em] text-balance text-fg-1">
+            Requirements engineering,{" "}
+            <span className="text-accent">without the chaos.</span>
+          </h1>
+
+          <p className="mb-8 text-[15px] leading-[1.65] text-pretty text-fg-3">
+            Ingest PDFs, transcripts, audio, and images. RequireX extracts,
+            structures, and traces every requirement, then shares a clean brief
+            your clients can actually review.
+          </p>
+
+          <div className="flex items-center gap-2">
+            {isLocalAuth ? <LocalAuthCtas /> : <ClerkAuthCtas />}
+          </div>
+        </div>
+      </section>
+
+      <div className="mx-auto w-full max-w-[1120px]">
+        <ProductShowcase />
+
+        <section
+          aria-label="How it works"
+          className="mt-20 grid gap-8 sm:mt-28 sm:grid-cols-3 sm:gap-10"
         >
-          Requirements engineering,{" "}
-          <span style={{ color: "var(--accent)" }}>without the chaos.</span>
-        </h1>
+          {STEPS.map((step) => (
+            <div key={step.title} className="border-t border-border pt-5">
+              <h2 className="text-[14px] font-medium text-fg-1">
+                {step.title}
+              </h2>
+              <p className="mt-2 text-[13.5px] leading-[1.6] text-pretty text-fg-3">
+                {step.body}
+              </p>
+            </div>
+          ))}
+        </section>
 
-        <p
-          className="text-[15px] leading-[1.65] mb-8 text-pretty"
-          style={{ color: "var(--fg-tertiary)" }}
+        <FeatureRow
+          title="See exactly what changed"
+          body="Every regeneration is saved as a revision. Compare any two versions line by line before you send them to the client."
         >
-          Ingest PDFs, transcripts, audio, and images. RequireX extracts,
-          structures, and traces every requirement, then shares a clean brief
-          your clients can actually review.
-        </p>
+          <RevisionsScreen />
+        </FeatureRow>
 
-        {/* Auth CTAs */}
-        <div className="flex items-center gap-2 mb-10">
-          {isLocalAuth ? <LocalAuthCtas /> : <ClerkAuthCtas />}
-        </div>
-
-        {/* Divider */}
-        <div className="h-px mb-8" style={{ background: "var(--border)" }} />
-
-        {/* Nav cards */}
-        <div className="grid grid-cols-2 gap-3">
-          <NavCard
-            href="/demo/workspace"
-            label="Demo Internal Workspace"
-            description="Editor, chat, source ingestion, revision history."
-          />
-          <NavCard
-            href="/demo/brief"
-            label="Demo Client Brief View"
-            description="Shareable review link — comment, answer, approve."
-          />
-        </div>
+        <FeatureRow
+          reverse
+          title="Finalize into a full spec"
+          body="Once the client confirms, turn the brief into a finalized document with features, functional and non-functional requirements, ready to export as a PDF."
+        >
+          <FinalizedScreen />
+        </FeatureRow>
       </div>
     </main>
   );
 }
 
-function NavCard({
-  href,
-  label,
-  description,
-  prefetch,
+function FeatureRow({
+  title,
+  body,
+  reverse,
+  children,
 }: {
-  href: string;
-  label: string;
-  description: string;
-  prefetch?: boolean;
+  title: string;
+  body: string;
+  reverse?: boolean;
+  children: React.ReactNode;
 }) {
   return (
-    <Link
-      href={href}
-      prefetch={prefetch}
-      className="block p-4 rounded-[8px] border transition-colors duration-[120ms] group hover:bg-[var(--surface-2)] hover:border-[var(--border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)]"
-      style={{
-        background: "var(--surface-1)",
-        borderColor: "var(--border)",
-      }}
+    <section
+      className={cn(
+        "mt-24 grid items-center gap-10 sm:mt-32 lg:gap-16",
+        reverse
+          ? "lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]"
+          : "lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]",
+      )}
     >
-      <div className="flex items-start justify-between gap-1 mb-1">
-        <span
-          className="text-[12px] font-medium"
-          style={{ color: "var(--fg-secondary)" }}
-        >
-          {label}
-        </span>
-        <Icons.ArrowRight
-          size={11}
-          aria-hidden="true"
-          className="shrink-0 mt-px transition-transform duration-[120ms] group-hover:translate-x-0.5"
-          style={{ color: "var(--fg-muted)" }}
-        />
+      <div className={cn("max-w-[420px]", reverse && "lg:order-2")}>
+        <h2 className="text-[21px] leading-[1.25] font-semibold tracking-[-0.01em] text-balance text-fg-1">
+          {title}
+        </h2>
+        <p className="mt-3 text-[15px] leading-[1.65] text-pretty text-fg-3">
+          {body}
+        </p>
       </div>
-      <div
-        className="text-[11px] leading-[1.5]"
-        style={{ color: "var(--fg-muted)" }}
-      >
-        {description}
-      </div>
-    </Link>
+      <div className="min-w-0">{children}</div>
+    </section>
   );
 }
+
+const STEPS = [
+  {
+    title: "Drop in anything",
+    body: "Call recordings, PDFs, chat exports and screenshots. RequireX transcribes and reads all of it.",
+  },
+  {
+    title: "Get a brief you can trace",
+    body: "Every requirement links back to the source it came from, and gaps become questions instead of guesses.",
+  },
+  {
+    title: "Review it with your client",
+    body: "Share one link. Clients comment, answer open questions and confirm the brief.",
+  },
+];
 
 function ClerkAuthCtas() {
   return (

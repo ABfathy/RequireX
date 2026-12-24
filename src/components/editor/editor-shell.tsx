@@ -113,6 +113,9 @@ interface EditorShellProps {
   initialDocumentType?: DocumentType | null;
   /** "local" uploads go to /api/sessions/:id/uploads; otherwise UploadThing. */
   uploadDriver?: "uploadthing" | "local";
+  /** Demo only: seed data that would otherwise be fetched. */
+  initialDiagrams?: import("./diagrams-shell").DiagramItem[];
+  initialRevisions?: SnapshotSummary[];
 }
 
 interface CacheEntry {
@@ -349,6 +352,8 @@ export function EditorShell({
   isDemo = false,
   initialDocumentType = null,
   uploadDriver = "uploadthing",
+  initialDiagrams = [],
+  initialRevisions = [],
 }: EditorShellProps) {
   const router = useRouter();
   const [projects, setProjects] = useState<ProjectListItem[]>(initialProjects);
@@ -404,14 +409,14 @@ export function EditorShell({
   const [currentDocumentType, setCurrentDocumentType] =
     useState<DocumentType | null>(initialDocumentType);
   const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
-  const [snapshots, setSnapshots] = useState<SnapshotSummary[]>([]);
+  const [snapshots, setSnapshots] =
+    useState<SnapshotSummary[]>(initialRevisions);
   const [selectedDiagramType, setSelectedDiagramType] = useState<string | null>(
     null,
   );
   const [diagramError, setDiagramError] = useState<string | null>(null);
-  const [diagrams, setDiagrams] = useState<
-    import("./diagrams-shell").DiagramItem[]
-  >([]);
+  const [diagrams, setDiagrams] =
+    useState<import("./diagrams-shell").DiagramItem[]>(initialDiagrams);
   const [diagramsLoading, setDiagramsLoading] = useState(false);
   const [revisionsLoading, setRevisionsLoading] = useState(false);
   const [clientLines, setClientLines] = useState<DocLineData[] | null>(null);
@@ -504,10 +509,11 @@ export function EditorShell({
   }, []);
 
   useEffect(() => {
+    if (isDemo) return;
     void refreshProjects(true);
     const interval = setInterval(() => void refreshProjects(false), 30_000);
     return () => clearInterval(interval);
-  }, [refreshProjects]);
+  }, [isDemo, refreshProjects]);
 
   const refreshSources = useCallback(async () => {
     if (!sessionId) return;
@@ -1264,11 +1270,11 @@ export function EditorShell({
   );
 
   useEffect(() => {
-    if (sessionId) void loadRevisions(sessionId);
-  }, [sessionId, loadRevisions]);
+    if (sessionId && !isDemo) void loadRevisions(sessionId);
+  }, [isDemo, sessionId, loadRevisions]);
 
   useEffect(() => {
-    if (!sessionId) return;
+    if (!sessionId || isDemo) return;
     setDiagramsLoading(true);
     fetch(`/api/sessions/${sessionId}/diagrams`)
       .then((r) => (r.ok ? r.json() : null))
@@ -1281,7 +1287,7 @@ export function EditorShell({
       )
       .catch(() => {})
       .finally(() => setDiagramsLoading(false));
-  }, [sessionId]);
+  }, [isDemo, sessionId]);
 
   // Reset feedback badge and counter when session changes. The next
   // loadRevisions for the new session repopulates these from the server.
@@ -1295,12 +1301,12 @@ export function EditorShell({
   // Poll every 15s — pending feedback can exist regardless of snapshot
   // status, so no snapshot-status gate.
   useEffect(() => {
-    if (!sessionId) return;
+    if (!sessionId || isDemo) return;
     feedbackPollRef.current = setInterval(() => {
       void loadRevisions(sessionId, true);
     }, 15_000);
     return () => stopFeedbackPoll();
-  }, [sessionId, loadRevisions, stopFeedbackPoll]);
+  }, [isDemo, sessionId, loadRevisions, stopFeedbackPoll]);
 
   // Clear streaming lines once the server-refreshed lines arrive, preventing
   // the flash from streamed content → empty state → server content.
@@ -2122,6 +2128,7 @@ ${lines
               : undefined
           }
           canChat={!isDemo && effectiveDocumentType === "GENERATED_BRIEF"}
+          readOnlyNotice={isDemo ? "This demo is read-only" : undefined}
           canGenerateDiagrams={!isDemo && !!sessionId && !!currentSnapshotId}
           revising={revising}
           selectedDiagramType={selectedDiagramType}

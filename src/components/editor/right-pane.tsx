@@ -584,45 +584,51 @@ function SourcesTab({
         className="px-3 pb-3 pt-2 mt-auto border-t"
         style={{ borderColor: "var(--border)" }}
       >
-        <div className="flex items-center gap-1.5">
+        <div className="grid grid-cols-3 gap-1.5">
           <button
             type="button"
+            aria-label="Add text source"
+            title="Paste text"
             onClick={() => setPasteOpen(true)}
             disabled={!onSubmitText}
-            className="flex items-center gap-1.5 h-[26px] px-2 rounded-[5px] text-[11px] border bg-transparent transition-[color,background-color,border-color,transform,scale] duration-[120ms] hover:bg-[var(--surface-3)] hover:border-[var(--border-strong)] hover:text-[var(--fg-secondary)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-ring)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex-1 overflow-hidden"
+            className="flex min-w-0 items-center justify-center gap-1 h-[30px] px-1.5 rounded-[6px] text-[12px] border bg-transparent transition-[color,background-color,border-color,transform,scale] duration-[120ms] hover:bg-[var(--surface-3)] hover:border-[var(--border-strong)] hover:text-[var(--fg-secondary)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             style={{
               color: "var(--fg-tertiary)",
               borderColor: "var(--border)",
             }}
           >
             <Icons.Plus size={12} aria-hidden="true" className="shrink-0" />
-            <span className="truncate">Add text</span>
+            <span className="truncate">Text</span>
           </button>
           <button
             type="button"
+            aria-label="Upload files"
+            title="Upload PDFs, images or audio"
             onClick={() => fileInputRef.current?.click()}
             disabled={!onUploadFiles}
-            className="flex items-center gap-1.5 h-[26px] px-2 rounded-[5px] text-[11px] border bg-transparent transition-[color,background-color,border-color,transform,scale] duration-[120ms] hover:bg-[var(--surface-3)] hover:border-[var(--border-strong)] hover:text-[var(--fg-secondary)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-ring)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex-1 overflow-hidden"
+            className="flex min-w-0 items-center justify-center gap-1 h-[30px] px-1.5 rounded-[6px] text-[12px] border bg-transparent transition-[color,background-color,border-color,transform,scale] duration-[120ms] hover:bg-[var(--surface-3)] hover:border-[var(--border-strong)] hover:text-[var(--fg-secondary)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             style={{
               color: "var(--fg-tertiary)",
               borderColor: "var(--border)",
             }}
           >
             <Icons.FileText size={12} aria-hidden="true" className="shrink-0" />
-            <span className="truncate">Upload files</span>
+            <span className="truncate">Files</span>
           </button>
           <button
             type="button"
+            aria-label="Upload a folder"
+            title="Upload a folder"
             onClick={() => folderInputRef.current?.click()}
             disabled={!onUploadFiles}
-            className="flex items-center gap-1.5 h-[26px] px-2 rounded-[5px] text-[11px] border bg-transparent transition-[color,background-color,border-color,transform,scale] duration-[120ms] hover:bg-[var(--surface-3)] hover:border-[var(--border-strong)] hover:text-[var(--fg-secondary)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-ring)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex-1 overflow-hidden"
+            className="flex min-w-0 items-center justify-center gap-1 h-[30px] px-1.5 rounded-[6px] text-[12px] border bg-transparent transition-[color,background-color,border-color,transform,scale] duration-[120ms] hover:bg-[var(--surface-3)] hover:border-[var(--border-strong)] hover:text-[var(--fg-secondary)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             style={{
               color: "var(--fg-tertiary)",
               borderColor: "var(--border)",
             }}
           >
             <Icons.Folder size={12} aria-hidden="true" className="shrink-0" />
-            <span className="truncate">Add folder</span>
+            <span className="truncate">Folder</span>
           </button>
           <input
             ref={fileInputRef}
