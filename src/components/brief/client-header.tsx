@@ -5,13 +5,12 @@ import Link from "next/link";
 
 import { RxLogo } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { IconBtn } from "@/components/ui/icon-btn";
+import { cn } from "@/lib/utils";
 
 interface ClientHeaderProps {
-  docName: string;
-  specVersion: string;
-  reqCount: number;
-  needsInputCount: number;
+  projectName: string;
+  /** Follow-up questions still waiting for an answer. */
+  openQuestions: number;
   revOpen: boolean;
   theme: "dark" | "light" | null;
   onToggleRev: () => void;
@@ -20,14 +19,14 @@ interface ClientHeaderProps {
   isConfirmed?: boolean;
   onSubmitConfirmation?: () => void;
   showConfirmationControls?: boolean;
-  showNeedsInputCount?: boolean;
 }
 
+const iconButtonClass =
+  "inline-grid size-9 shrink-0 place-items-center rounded-md text-fg-3 transition-[color,background-color,scale] duration-fast ease-out-app hover:bg-surface-2 hover:text-fg-1 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-ring";
+
 function ClientHeader({
-  docName,
-  specVersion,
-  reqCount,
-  needsInputCount,
+  projectName,
+  openQuestions,
   revOpen,
   theme,
   onToggleRev,
@@ -36,105 +35,81 @@ function ClientHeader({
   isConfirmed,
   onSubmitConfirmation,
   showConfirmationControls = true,
-  showNeedsInputCount = true,
 }: ClientHeaderProps) {
   return (
-    <header className="flex items-center gap-2 sm:gap-3 px-3 sm:px-6 border-b border-border bg-background shrink-0 h-12 min-w-0">
-      {/* Brand — links back to landing page */}
+    <header className="flex h-14 min-w-0 shrink-0 items-center gap-2 border-b border-border bg-background px-3 sm:gap-3 sm:px-6">
       <Link
         href="/"
-        className="flex items-center gap-[7px] text-[13px] font-semibold tracking-[-0.015em] text-fg-1 shrink-0 rounded-[4px] transition-colors duration-[120ms] hover:opacity-80 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
-        aria-label="RequireX — go to home"
+        aria-label="RequireX home"
+        className="flex shrink-0 items-center gap-2 rounded-md p-1 text-[14px] font-semibold tracking-[-0.015em] text-fg-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-ring"
       >
-        <RxLogo size={20} className="text-accent" />
+        <RxLogo size={22} className="text-accent" />
         <span className="hidden sm:inline" translate="no">
           RequireX
         </span>
       </Link>
 
-      {/* Separator — desktop only */}
-      <div className="hidden sm:block w-px h-4 bg-border shrink-0" />
+      <span aria-hidden="true" className="hidden h-5 w-px bg-border sm:block" />
 
-      {/* Doc name — flex-1 on mobile to push controls right; natural width on sm+ */}
-      <div className="flex items-center gap-1.5 min-w-0 flex-1 sm:flex-none">
-        <span className="text-[13px] text-fg-3 font-normal truncate min-w-0">
-          {docName}
-        </span>
-        <span className="text-fg-4 text-[13px] shrink-0 hidden sm:inline">
-          ·
-        </span>
-        <span className="text-[13px] text-fg-4 font-mono shrink-0 hidden sm:inline">
-          {specVersion}
-        </span>
-      </div>
+      <p className="min-w-0 flex-1 truncate text-[14px] text-fg-2">
+        {projectName}
+      </p>
 
-      {/* Spacer — desktop only; on mobile the flex-1 doc name already pushes controls right */}
-      <div className="hidden sm:block flex-1" />
+      {showConfirmationControls && !isConfirmed && openQuestions > 0 && (
+        <p className="hidden shrink-0 text-[13px] text-fg-3 tabular-nums md:block">
+          {openQuestions} {openQuestions === 1 ? "question" : "questions"} to
+          answer
+        </p>
+      )}
 
-      {/* Req count — hidden on mobile */}
-      <span className="hidden md:block font-mono text-[10.5px] text-fg-4 shrink-0">
-        {!showNeedsInputCount
-          ? `${reqCount} items`
-          : needsInputCount === 0
-            ? "All input collected"
-            : `${reqCount} req · ${needsInputCount} need input`}
-      </span>
-
-      {/* Controls */}
-      <IconBtn
+      <button
+        type="button"
         aria-label="Revision history"
         aria-pressed={revOpen}
-        active={revOpen}
         onClick={onToggleRev}
-        className="hidden sm:inline-grid"
+        className={cn(iconButtonClass, revOpen && "bg-surface-2 text-fg-1")}
       >
-        <History size={14} />
-      </IconBtn>
+        <History size={17} strokeWidth={1.75} aria-hidden="true" />
+      </button>
 
-      <IconBtn
+      <button
+        type="button"
         aria-label={
-          theme === null
-            ? "Toggle theme"
-            : theme === "dark"
-              ? "Switch to light mode"
-              : "Switch to dark mode"
+          theme === "light" ? "Switch to dark mode" : "Switch to light mode"
         }
         onClick={onToggleTheme}
+        className={iconButtonClass}
         suppressHydrationWarning
       >
         {theme === null ? (
-          <span aria-hidden="true" style={{ width: 14, height: 14 }} />
+          <span aria-hidden="true" className="size-[17px]" />
         ) : theme === "dark" ? (
-          <Sun size={14} />
+          <Sun size={17} strokeWidth={1.75} aria-hidden="true" />
         ) : (
-          <Moon size={14} />
+          <Moon size={17} strokeWidth={1.75} aria-hidden="true" />
         )}
-      </IconBtn>
+      </button>
 
-      {/* Submit */}
       {showConfirmationControls &&
         (isConfirmed ? (
-          <Button variant="secondary" size="sm" className="shrink-0" disabled>
-            <Check size={12} aria-hidden="true" />
-            <span className="hidden sm:inline">Submitted</span>
+          <Button variant="secondary" size="md" className="shrink-0" disabled>
+            <Check size={15} aria-hidden="true" />
+            Confirmed
           </Button>
         ) : (
           <Button
-            variant="default"
-            size="sm"
+            size="md"
             className="shrink-0"
             disabled={isConfirming}
+            aria-busy={isConfirming}
             onClick={onSubmitConfirmation}
           >
             {isConfirming ? (
-              <>
-                <span className="sm:hidden">...</span>
-                <span className="hidden sm:inline">Submitting...</span>
-              </>
+              "Confirming…"
             ) : (
               <>
-                <span className="sm:hidden">Submit</span>
-                <span className="hidden sm:inline">Submit feedback</span>
+                <span className="sm:hidden">Confirm</span>
+                <span className="hidden sm:inline">Confirm brief</span>
               </>
             )}
           </Button>

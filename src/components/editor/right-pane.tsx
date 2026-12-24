@@ -104,17 +104,6 @@ const TABS: { id: RightTab; label: string }[] = [
 ];
 
 /* ── Helpers ────────────────────────────────────────────── */
-function SectionLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <div
-      className="px-3 py-2 text-[10px] font-semibold uppercase tracking-[0.08em]"
-      style={{ color: "var(--fg-muted)" }}
-    >
-      {children}
-    </div>
-  );
-}
-
 function EmptyState({
   icon,
   message,
@@ -258,16 +247,21 @@ function SourceRow({ item, onDelete, onRename, onPreview }: SourceRowProps) {
             {item.label}
           </button>
         )}
-        <span
-          className="text-[10px] truncate tabular-nums"
-          style={{
-            color: "var(--fg-disabled)",
-            fontFamily: "var(--font-mono)",
-          }}
-          suppressHydrationWarning
-        >
-          {relTime}
-        </span>
+        {item.status === "PROCESSED" ? (
+          <span
+            className="text-[10.5px] truncate tabular-nums text-fg-4"
+            suppressHydrationWarning
+          >
+            {relTime}
+          </span>
+        ) : (
+          <span
+            className="text-[10.5px] truncate"
+            style={{ color: STATUS_DOT[item.status] }}
+          >
+            {STATUS_LABEL[item.status]}
+          </span>
+        )}
       </div>
 
       {/* Right action area — fixed width so nothing shifts on hover or confirm */}
@@ -303,21 +297,9 @@ function SourceRow({ item, onDelete, onRename, onPreview }: SourceRowProps) {
           </div>
         ) : (
           <>
-            {/* Status dot — sits in place, cross-fades with action buttons */}
-            <span
-              className={`absolute inset-0 m-auto size-[6px] rounded-full transition-opacity duration-[150ms] pointer-events-none ${
-                (onPreview ?? onDelete)
-                  ? "opacity-60 group-hover:opacity-0"
-                  : "opacity-60"
-              }`}
-              style={{ background: STATUS_DOT[item.status] }}
-              aria-label={STATUS_LABEL[item.status]}
-              role="img"
-            />
-
-            {/* Action buttons — overlay the dot, fade in on hover */}
+            {/* Action buttons — revealed on hover, keyboard focus or touch */}
             {(onPreview ?? onDelete) && (
-              <div className="absolute inset-0 flex items-center justify-end gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity duration-[150ms]">
+              <div className="absolute inset-0 flex items-center justify-end gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity duration-[150ms]">
                 {onPreview && (
                   <IconButton
                     label={`Preview ${item.label}`}
@@ -519,7 +501,7 @@ function SourcesTab({
         </div>
       )}
 
-      <SectionLabel>Ingested sources</SectionLabel>
+      <div className="h-1.5" aria-hidden="true" />
 
       {/* Error state */}
       {error && (
@@ -584,45 +566,51 @@ function SourcesTab({
         className="px-3 pb-3 pt-2 mt-auto border-t"
         style={{ borderColor: "var(--border)" }}
       >
-        <div className="flex items-center gap-1.5">
+        <div className="grid grid-cols-3 gap-1.5">
           <button
             type="button"
+            aria-label="Add text source"
+            title="Paste text"
             onClick={() => setPasteOpen(true)}
             disabled={!onSubmitText}
-            className="flex items-center gap-1.5 h-[26px] px-2 rounded-[5px] text-[11px] border bg-transparent transition-[color,background-color,border-color,transform,scale] duration-[120ms] hover:bg-[var(--surface-3)] hover:border-[var(--border-strong)] hover:text-[var(--fg-secondary)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-ring)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex-1 overflow-hidden"
+            className="flex min-w-0 items-center justify-center gap-1 h-[30px] px-1.5 rounded-[6px] text-[12px] border bg-transparent transition-[color,background-color,border-color,transform,scale] duration-[120ms] hover:bg-[var(--surface-3)] hover:border-[var(--border-strong)] hover:text-[var(--fg-secondary)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             style={{
               color: "var(--fg-tertiary)",
               borderColor: "var(--border)",
             }}
           >
             <Icons.Plus size={12} aria-hidden="true" className="shrink-0" />
-            <span className="truncate">Add text</span>
+            <span className="truncate">Text</span>
           </button>
           <button
             type="button"
+            aria-label="Upload files"
+            title="Upload PDFs, images or audio"
             onClick={() => fileInputRef.current?.click()}
             disabled={!onUploadFiles}
-            className="flex items-center gap-1.5 h-[26px] px-2 rounded-[5px] text-[11px] border bg-transparent transition-[color,background-color,border-color,transform,scale] duration-[120ms] hover:bg-[var(--surface-3)] hover:border-[var(--border-strong)] hover:text-[var(--fg-secondary)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-ring)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex-1 overflow-hidden"
+            className="flex min-w-0 items-center justify-center gap-1 h-[30px] px-1.5 rounded-[6px] text-[12px] border bg-transparent transition-[color,background-color,border-color,transform,scale] duration-[120ms] hover:bg-[var(--surface-3)] hover:border-[var(--border-strong)] hover:text-[var(--fg-secondary)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             style={{
               color: "var(--fg-tertiary)",
               borderColor: "var(--border)",
             }}
           >
             <Icons.FileText size={12} aria-hidden="true" className="shrink-0" />
-            <span className="truncate">Upload files</span>
+            <span className="truncate">Files</span>
           </button>
           <button
             type="button"
+            aria-label="Upload a folder"
+            title="Upload a folder"
             onClick={() => folderInputRef.current?.click()}
             disabled={!onUploadFiles}
-            className="flex items-center gap-1.5 h-[26px] px-2 rounded-[5px] text-[11px] border bg-transparent transition-[color,background-color,border-color,transform,scale] duration-[120ms] hover:bg-[var(--surface-3)] hover:border-[var(--border-strong)] hover:text-[var(--fg-secondary)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-ring)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer flex-1 overflow-hidden"
+            className="flex min-w-0 items-center justify-center gap-1 h-[30px] px-1.5 rounded-[6px] text-[12px] border bg-transparent transition-[color,background-color,border-color,transform,scale] duration-[120ms] hover:bg-[var(--surface-3)] hover:border-[var(--border-strong)] hover:text-[var(--fg-secondary)] active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-ring)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
             style={{
               color: "var(--fg-tertiary)",
               borderColor: "var(--border)",
             }}
           >
             <Icons.Folder size={12} aria-hidden="true" className="shrink-0" />
-            <span className="truncate">Add folder</span>
+            <span className="truncate">Folder</span>
           </button>
           <input
             ref={fileInputRef}
@@ -668,7 +656,7 @@ function ChatTab({ messages }: { messages?: ChatMessage[] }) {
   if (!messages || messages.length === 0) {
     return (
       <>
-        <SectionLabel>Chat history</SectionLabel>
+        <div className="h-2" aria-hidden="true" />
         <EmptyState
           icon={<Icons.MessageSquare size={20} />}
           message={"No messages yet.\nUse the chat bar below to get started."}
@@ -679,7 +667,7 @@ function ChatTab({ messages }: { messages?: ChatMessage[] }) {
 
   return (
     <>
-      <SectionLabel>Chat history</SectionLabel>
+      <div className="h-2" aria-hidden="true" />
       <div className="px-3 pt-1 pb-4 flex flex-col gap-4">
         {messages.map((msg) => (
           <div key={msg.id} className="flex flex-col gap-2.5">
@@ -825,7 +813,7 @@ function RevisionsTab({
   if (loading) {
     return (
       <>
-        <SectionLabel>Revision history</SectionLabel>
+        <div className="h-2" aria-hidden="true" />
         <div className="px-3" aria-label="Loading revisions…">
           {[1, 2, 3].map((i) => (
             <div key={i} className="flex items-start gap-3 mb-4">
@@ -853,7 +841,7 @@ function RevisionsTab({
   if (!snapshots || snapshots.length === 0) {
     return (
       <>
-        <SectionLabel>Revision history</SectionLabel>
+        <div className="h-2" aria-hidden="true" />
         <EmptyState
           icon={<Icons.History size={20} />}
           message={
@@ -907,7 +895,7 @@ function RevisionsTab({
 
   return (
     <>
-      <SectionLabel>Revision history</SectionLabel>
+      <div className="h-2" aria-hidden="true" />
 
       <div className="px-3 pb-3">
         {displaySnapshots.map((snap, idx) => {
@@ -1028,13 +1016,7 @@ function RevisionsTab({
                         : snap.summary}
                     </span>
                   </div>
-                  <span
-                    className="text-[10px] tabular-nums mt-0.5"
-                    style={{
-                      color: "var(--fg-disabled)",
-                      fontFamily: "var(--font-mono)",
-                    }}
-                  >
+                  <span className="text-[10.5px] text-fg-4 tabular-nums mt-0.5">
                     {relRevTime(snap.createdAt)}
                   </span>
                   {/* BRIEF_CONFIRMED: feedback controls */}

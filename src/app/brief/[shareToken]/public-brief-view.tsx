@@ -6,7 +6,6 @@ import { useState } from "react";
 import { ClientDoc } from "@/components/brief/client-doc";
 import { ClientHeader } from "@/components/brief/client-header";
 import { RevisionPanel } from "@/components/brief/revision-panel";
-import { MermaidDiagram } from "@/components/diagram/mermaid-diagram";
 import { errorMessage, readApiError } from "@/lib/api-client";
 import { useMounted } from "@/lib/hooks/use-mounted";
 import { cn } from "@/lib/utils";
@@ -43,9 +42,7 @@ export function PublicBriefView({
   const isFinalized = snapshot.documentType === "FINALIZED_DOCUMENT";
 
   const requirements = [
-    ...claims.map((claim) =>
-      claimToRequirement(claim, { showStatus: !isFinalized }),
-    ),
+    ...claims.map(claimToRequirement),
     ...(isFinalized ? [] : questions.map(questionToRequirement)),
   ];
 
@@ -74,8 +71,8 @@ export function PublicBriefView({
   const toggleTheme = () =>
     setTheme((theme ?? "dark") === "dark" ? "light" : "dark");
 
-  const needsInputCount = requirements.filter(
-    (r) => r.question && r.questionId && !answeredIds.has(r.questionId),
+  const openQuestions = requirements.filter(
+    (r) => r.questionId && !answeredIds.has(r.questionId),
   ).length;
 
   const submitComment = async (
@@ -113,7 +110,10 @@ export function PublicBriefView({
     questionId: string,
     body: string,
   ): Promise<void> => {
-    if (isDemo) return;
+    if (isDemo) {
+      setAnsweredIds((prev) => new Set([...prev, questionId]));
+      return;
+    }
     const res = await fetch(`/api/public/briefs/${shareToken}/answers`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -264,7 +264,13 @@ ${bodyHtml}
   }
 
   const submitConfirmation = async (): Promise<void> => {
-    if (isDemo || !shareToken || isConfirming || isConfirmed) return;
+    if (isConfirming || isConfirmed) return;
+    if (isDemo) {
+      // The demo has no backend; show the confirmed state locally.
+      setIsConfirmed(true);
+      return;
+    }
+    if (!shareToken) return;
 
     setIsConfirming(true);
     setConfirmError(null);
@@ -289,20 +295,23 @@ ${bodyHtml}
     }
   };
 
-  const docTitle = `${project.name} — ${
-    isFinalized ? "Finalized Document" : "Brief"
-  }`;
-  const specVersion = `${
-    isFinalized ? "Finalized Version" : "Brief Version"
-  } ${snapshot.version}`;
+  const sharedOn = new Intl.DateTimeFormat("en-GB", {
+    dateStyle: "long",
+    timeZone: "UTC",
+  }).format(new Date(snapshot.createdAt));
+  const subtitle = [
+    isFinalized ? "Final requirements document" : "Requirements brief",
+    project.clientName ? `for ${project.clientName}` : null,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .concat(` · Version ${snapshot.version} · ${sharedOn}`);
 
   return (
-    <div className="grid grid-rows-[48px_1fr] h-screen overflow-hidden bg-background">
+    <div className="grid h-dvh grid-rows-[auto_1fr] overflow-hidden bg-background">
       <ClientHeader
-        docName={project.clientName || project.name}
-        specVersion={specVersion}
-        reqCount={requirements.length}
-        needsInputCount={needsInputCount}
+        projectName={project.name}
+        openQuestions={openQuestions}
         revOpen={revOpen}
         theme={theme}
         onToggleRev={() => setRevOpen((p) => !p)}
@@ -311,27 +320,20 @@ ${bodyHtml}
         isConfirmed={isConfirmed}
         onSubmitConfirmation={submitConfirmation}
         showConfirmationControls={!isFinalized}
-        showNeedsInputCount={!isFinalized}
       />
 
       <div
         className={cn(
-          "relative grid min-h-0 overflow-hidden transition-all duration-base ease-out-app",
-          revOpen ? "sm:grid-cols-[1fr_240px]" : "grid-cols-[1fr]",
+          "relative grid min-h-0 overflow-hidden",
+          revOpen ? "sm:grid-cols-[minmax(0,1fr)_280px]" : "grid-cols-1",
         )}
       >
-        <div className="min-w-0 overflow-y-auto">
+        <main className="min-w-0 overflow-y-auto motion-safe:scroll-smooth">
           <ClientDoc
-            title={docTitle}
-            meta={{
-              project: project.name,
-              version: specVersion,
-              reqCount: requirements.length,
-              label: isFinalized
-                ? "shared finalized document"
-                : "shared for review",
-            }}
+            title={project.name}
+            subtitle={subtitle}
             requirements={requirements}
+            diagrams={diagrams}
             onSubmitComment={submitComment}
             onSubmitAnswer={isFinalized ? undefined : submitAnswer}
             onDownloadPdf={handleDownloadPdf}
@@ -341,77 +343,7 @@ ${bodyHtml}
             onSubmitConfirmation={submitConfirmation}
             showConfirmationControls={!isFinalized}
           />
-
-          {diagrams.length > 0 && (
-            <div className="max-w-[720px] mx-auto px-4 sm:px-6 pb-12">
-              <details className="group mt-8">
-                <summary className="flex cursor-pointer select-none list-none items-center gap-2 py-2 text-sm font-semibold">
-                  <svg
-                    className="size-4 shrink-0 transition-transform duration-150 group-open:rotate-90"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth={1.5}
-                    aria-hidden="true"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M8.25 4.5l7.5 7.5-7.5 7.5"
-                    />
-                  </svg>
-                  Diagrams
-                  <span
-                    className="inline-flex items-center justify-center h-[16px] min-w-[16px] px-1 rounded-[3px] text-[10px] font-medium tabular-nums"
-                    style={{
-                      background: "var(--surface-2)",
-                      color: "var(--fg-muted)",
-                    }}
-                  >
-                    {diagrams.length}
-                  </span>
-                </summary>
-                <div className="mt-4 flex flex-col gap-8">
-                  {diagrams.map((d) => (
-                    <div key={d.id}>
-                      <div className="flex items-center gap-2 mb-2">
-                        <span
-                          className="inline-flex items-center h-[18px] px-[7px] text-[10.5px] font-medium rounded-sm border whitespace-nowrap"
-                          style={{
-                            background: "var(--surface-2)",
-                            color: "var(--fg-tertiary)",
-                            borderColor: "var(--border)",
-                          }}
-                        >
-                          {d.diagramType.charAt(0) +
-                            d.diagramType
-                              .slice(1)
-                              .toLowerCase()
-                              .replace(/_/g, " ")}
-                        </span>
-                        <span className="text-sm font-medium">{d.title}</span>
-                      </div>
-                      {d.description && (
-                        <p
-                          className="text-xs mb-3"
-                          style={{ color: "var(--fg-muted)" }}
-                        >
-                          {d.description}
-                        </p>
-                      )}
-                      <MermaidDiagram
-                        id={d.id}
-                        code={d.mermaidCode}
-                        className="rounded-[8px] border overflow-auto p-3"
-                        style={{ borderColor: "var(--border)" }}
-                      />
-                    </div>
-                  ))}
-                </div>
-              </details>
-            </div>
-          )}
-        </div>
+        </main>
 
         {revOpen && (
           <div className="absolute inset-0 z-20 sm:relative sm:inset-auto sm:z-auto">

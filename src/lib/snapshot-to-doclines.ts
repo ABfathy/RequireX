@@ -70,7 +70,8 @@ export function snapshotToDocLines(
   lines.push({
     lineNum: lineNum++,
     type: "meta",
-    text: `${versionLabel} ${snapshot.version} - ${snapshot.status.toLowerCase()}`,
+    text: `${versionLabel} ${snapshot.version}`,
+    tags: [snapshot.status.toLowerCase()],
     small: true,
   });
   lines.push({ lineNum: 0, type: "blank" });
