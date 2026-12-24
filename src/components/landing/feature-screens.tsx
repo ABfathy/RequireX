@@ -1,6 +1,4 @@
-"use client";
-
-import { type CSSProperties, useRef } from "react";
+import type { CSSProperties } from "react";
 
 import { Icons } from "@/components/icons";
 import { cn } from "@/lib/utils";
@@ -12,12 +10,7 @@ import {
   SHOWCASE_REVISIONS,
   type ShowcaseDiffRow,
 } from "./showcase-data";
-import {
-  FloatingPane,
-  reveal,
-  ShowcaseWindow,
-  useInView,
-} from "./showcase-primitives";
+import { FloatingPane, ShowcaseWindow } from "./showcase-primitives";
 
 /* ── Revisions: line diff between two brief versions ─────────────────── */
 
@@ -36,11 +29,8 @@ function diffRowStyle(kind: ShowcaseDiffRow["kind"]): CSSProperties {
 const DIFF_SIGN = { same: " ", added: "+", removed: "-" } as const;
 
 export function RevisionsScreen() {
-  const ref = useRef<HTMLElement>(null);
-  const inView = useInView(ref);
-
   return (
-    <figure ref={ref} className="relative">
+    <figure className="relative">
       <figcaption className="sr-only">
         A line-by-line comparison of brief version 1 and version 2, with the
         project&apos;s revision history alongside.
@@ -124,10 +114,7 @@ export function RevisionsScreen() {
           </div>
         </ShowcaseWindow>
 
-        <FloatingPane
-          className="relative mt-4 lg:absolute lg:top-0 lg:right-0 lg:mt-0 lg:w-[248px]"
-          style={reveal(inView, 250)}
-        >
+        <FloatingPane className="relative mt-4 lg:absolute lg:top-0 lg:right-0 lg:mt-0 lg:w-[248px]">
           <div className="p-3.5">
             <div className="flex items-center gap-1.5 text-[11px] text-fg-3">
               <Icons.MessageSquare size={12} className="text-fg-4" />
@@ -149,11 +136,8 @@ export function RevisionsScreen() {
 /* ── Finalized document ───────────────────────────────────────────────── */
 
 export function FinalizedScreen() {
-  const ref = useRef<HTMLElement>(null);
-  const inView = useInView(ref);
-
   return (
-    <figure ref={ref} className="relative">
+    <figure className="relative">
       <figcaption className="sr-only">
         The finalized requirements document for the project, with features,
         functional and non-functional requirements, and a note that the client
@@ -214,10 +198,7 @@ export function FinalizedScreen() {
           </div>
         </ShowcaseWindow>
 
-        <FloatingPane
-          className="relative mt-4 lg:absolute lg:right-0 lg:bottom-0 lg:mt-0 lg:w-[236px]"
-          style={reveal(inView, 250)}
-        >
+        <FloatingPane className="relative mt-4 lg:absolute lg:right-0 lg:bottom-0 lg:mt-0 lg:w-[236px]">
           <div className="flex items-start gap-2.5 p-3.5">
             <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-success-subtle text-success">
               <Icons.Check size={12} strokeWidth={2} />

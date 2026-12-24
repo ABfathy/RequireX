@@ -5,7 +5,7 @@
  */
 
 export const SHOWCASE_PROJECTS = [
-  { name: "Halcyon Rover Fleet Console", meta: "Generating…" },
+  { name: "Halcyon Rover Fleet Console", meta: "Just now" },
   { name: "Nightjar Multiplayer Backend", meta: "2h ago" },
   { name: "Skyline Drone Inspections", meta: "5h ago" },
   { name: "Pixelforge Level Editor", meta: "Yesterday" },

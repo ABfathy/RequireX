@@ -1,6 +1,4 @@
-"use client";
-
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 
 import { Icons, RxLogo } from "@/components/icons";
 import { cn } from "@/lib/utils";
@@ -13,35 +11,19 @@ import {
   type ShowcaseLine,
   type ShowcaseSourceKind,
 } from "./showcase-data";
-import { FloatingPane, REVEAL, reveal, useInView } from "./showcase-primitives";
-
-const LINE_STEP_MS = 170;
-const GENERATION_MS = SHOWCASE_LINES.length * LINE_STEP_MS + 300;
+import { FloatingPane } from "./showcase-primitives";
 
 /**
  * Static, decorative product shot for the landing page: a workspace window
- * generating a brief, with floating diagram and client-review panes. All
+ * with a generated brief, plus floating diagram and client-review panes. All
  * content is fictional (see showcase-data.ts) and hidden from assistive tech;
  * the figcaption describes it instead.
  */
 export function ProductShowcase() {
-  const ref = useRef<HTMLElement>(null);
-  // The brief starts streaming while the window only peeks above the fold;
-  // the floating panes wait until most of the composition is on screen.
-  const started = useInView(ref);
-  const settled = useInView(ref, 0.55);
-  const [generated, setGenerated] = useState(false);
-
-  useEffect(() => {
-    if (!started) return;
-    const timer = window.setTimeout(() => setGenerated(true), GENERATION_MS);
-    return () => window.clearTimeout(timer);
-  }, [started]);
-
   return (
-    <figure ref={ref} className="relative">
+    <figure className="relative">
       <figcaption className="sr-only">
-        The RequireX workspace generating a requirements brief from four
+        The RequireX workspace showing a requirements brief generated from four
         sources, alongside a generated flow diagram and the client review view
         where the client answers an open question.
       </figcaption>
@@ -50,19 +32,13 @@ export function ProductShowcase() {
         aria-hidden="true"
         className="relative select-none md:pb-14 xl:pr-28 xl:pb-24"
       >
-        <WorkspaceWindow started={started} generated={generated} />
+        <WorkspaceWindow />
 
-        <FloatingPane
-          className="absolute top-[300px] right-0 hidden w-[264px] xl:block"
-          style={reveal(settled && generated, 0)}
-        >
+        <FloatingPane className="absolute top-[300px] right-0 hidden w-[264px] xl:block">
           <DiagramPane />
         </FloatingPane>
 
-        <FloatingPane
-          className="relative mt-4 md:absolute md:right-6 md:bottom-0 md:mt-0 md:w-[312px] xl:right-auto xl:-left-12 xl:w-[260px]"
-          style={reveal(settled && generated, 160)}
-        >
+        <FloatingPane className="relative mt-4 md:absolute md:right-6 md:bottom-0 md:mt-0 md:w-[312px] xl:right-auto xl:-left-12 xl:w-[260px]">
           <ClientPane />
         </FloatingPane>
       </div>
@@ -72,13 +48,7 @@ export function ProductShowcase() {
 
 /* ── Workspace window ─────────────────────────────────────────────────── */
 
-function WorkspaceWindow({
-  started,
-  generated,
-}: {
-  started: boolean;
-  generated: boolean;
-}) {
+function WorkspaceWindow() {
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-background shadow-lg">
       <div className="flex h-9 items-center gap-2 border-b border-border px-3.5">
@@ -96,15 +66,15 @@ function WorkspaceWindow({
       </div>
 
       <div className="grid h-[420px] grid-cols-1 sm:h-[480px] md:grid-cols-[208px_minmax(0,1fr)] lg:grid-cols-[208px_minmax(0,1fr)_232px]">
-        <ProjectSidebar generated={generated} />
-        <BriefDoc started={started} generated={generated} />
-        <SourcesPane started={started} />
+        <ProjectSidebar />
+        <BriefDoc />
+        <SourcesPane />
       </div>
     </div>
   );
 }
 
-function ProjectSidebar({ generated }: { generated: boolean }) {
+function ProjectSidebar() {
   return (
     <div className="hidden min-h-0 flex-col border-r border-border md:flex">
       <div className="p-2.5">
@@ -132,13 +102,8 @@ function ProjectSidebar({ generated }: { generated: boolean }) {
               >
                 {project.name}
               </div>
-              <div
-                className={cn(
-                  "mt-0.5 text-[10.5px]",
-                  active && !generated ? "text-accent" : "text-fg-4",
-                )}
-              >
-                {active && generated ? "Just now" : project.meta}
+              <div className="mt-0.5 text-[10.5px] text-fg-4">
+                {project.meta}
               </div>
             </li>
           );
@@ -152,13 +117,7 @@ function ProjectSidebar({ generated }: { generated: boolean }) {
   );
 }
 
-function BriefDoc({
-  started,
-  generated,
-}: {
-  started: boolean;
-  generated: boolean;
-}) {
+function BriefDoc() {
   return (
     <div className="flex min-h-0 min-w-0 flex-col">
       <div className="flex h-10 shrink-0 items-center gap-1.5 border-b border-border px-4 text-[11.5px]">
@@ -173,23 +132,13 @@ function BriefDoc({
           Brief Version 2
         </span>
         <span className="ml-auto flex shrink-0 items-center gap-1.5">
-          <span
-            className={cn(
-              "hidden h-[26px] items-center gap-1.5 rounded-md border border-border-strong bg-surface-2 px-2.5 text-[11px] font-medium text-fg-1 transition-opacity duration-300 sm:inline-flex",
-              !generated && "opacity-45",
-            )}
-          >
+          <span className="hidden h-[26px] items-center gap-1.5 rounded-md border border-border-strong bg-surface-2 px-2.5 text-[11px] font-medium text-fg-1 sm:inline-flex">
             <Icons.FileText size={12} />
             Create Finalized
           </span>
           <span className="inline-flex h-[26px] items-center gap-1.5 rounded-md bg-accent px-2.5 text-[11px] font-medium text-accent-fg">
-            <Icons.Refresh
-              size={12}
-              className={cn(
-                !generated && "animate-spin motion-reduce:animate-none",
-              )}
-            />
-            {generated ? "Regenerate" : "Generating…"}
+            <Icons.Refresh size={12} />
+            Regenerate
           </span>
         </span>
       </div>
@@ -201,19 +150,13 @@ function BriefDoc({
         <span className="inline-flex h-6 items-center gap-1.5 rounded-md px-2.5 text-fg-3">
           <Icons.Flowchart size={12} />
           Diagrams
-          <span className="text-[10.5px] text-fg-4 tabular-nums">
-            {generated ? 2 : 1}
-          </span>
+          <span className="text-[10.5px] text-fg-4 tabular-nums">2</span>
         </span>
       </div>
 
       <ol className="min-h-0 flex-1 overflow-hidden px-4 pt-3 [mask-image:linear-gradient(to_bottom,black_82%,transparent)]">
         {SHOWCASE_LINES.map((line, index) => (
-          <li
-            key={index}
-            className={cn("flex gap-3", REVEAL, lineSpacing(line))}
-            style={reveal(started, index * LINE_STEP_MS)}
-          >
+          <li key={index} className={cn("flex gap-3", lineSpacing(line))}>
             <span className="w-4 shrink-0 pt-px text-right font-mono text-[10px] leading-[20px] text-fg-4 tabular-nums">
               {index + 1}
             </span>
@@ -290,7 +233,7 @@ const SOURCE_ICON: Record<ShowcaseSourceKind, ReactNode> = {
   image: <Icons.Eye size={13} />,
 };
 
-function SourcesPane({ started }: { started: boolean }) {
+function SourcesPane() {
   return (
     <div className="hidden min-h-0 flex-col border-l border-border lg:flex">
       <div className="flex h-9 shrink-0 items-end gap-4 border-b border-border px-3.5 text-[11.5px]">
@@ -301,14 +244,10 @@ function SourcesPane({ started }: { started: boolean }) {
         <span className="pb-2 text-fg-3">Revisions</span>
       </div>
       <ul className="flex-1 space-y-0.5 p-2">
-        {SHOWCASE_SOURCES.map((source, index) => (
+        {SHOWCASE_SOURCES.map((source) => (
           <li
             key={source.name}
-            className={cn(
-              "flex items-center gap-2.5 rounded-md px-2 py-2",
-              REVEAL,
-            )}
-            style={reveal(started, index * 90)}
+            className="flex items-center gap-2.5 rounded-md px-2 py-2"
           >
             <span className="text-fg-4">{SOURCE_ICON[source.kind]}</span>
             <span className="min-w-0 flex-1">
