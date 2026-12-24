@@ -9,11 +9,9 @@
 
 AI intake and requirements-brief workspace. Started at the EUI Hackathon 2026.
 
-<a href="https://github.com/ABfathy/RequireX/releases/tag/launch-film">
-  <img src="docs/assets/launch-film.jpg" alt="The RequireX workspace with a generated requirements brief, every line tagged with its source" width="100%">
-</a>
+https://github.com/user-attachments/assets/e2c59a3b-ff27-46a4-88dc-0956c48bc615
 
-<p align="center"><a href="https://github.com/ABfathy/RequireX/releases/tag/launch-film">▶ Watch the one-minute launch film</a></p>
+<p align="center"><sub>Full-quality version (1080p, 60 fps) on the <a href="https://github.com/ABfathy/RequireX/releases/tag/launch-film">Launch film release</a>.</sub></p>
 
 ## What it does
 
