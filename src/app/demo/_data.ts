@@ -21,8 +21,8 @@ const MINUTE = 60_000;
 
 const PROJECT = {
   id: "demo-proj-1",
-  name: "Softworks Retail App",
-  clientName: "Softworks",
+  name: "Pinewick Retail App",
+  clientName: "Pinewick",
 };
 const SESSION = { id: "demo-session", title: "Retail ordering intake" };
 const SNAPSHOT_ID = "demo-snap-2";
@@ -73,7 +73,7 @@ const CLAIMS: Array<{
   {
     id: "demo-claim-1",
     section: "SUMMARY",
-    text: "Softworks wants a mobile-first ordering app that lets store managers and sales staff place, approve, and track product orders across all of their store locations.",
+    text: "Pinewick wants a mobile-first ordering app that lets store managers and sales staff place, approve, and track product orders across all of their store locations.",
     confidence: "HIGH",
     evidence: [
       {
