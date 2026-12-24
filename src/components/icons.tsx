@@ -86,22 +86,4 @@ export const Icons = {
   UserJourney: icon(Map),
 } as const;
 
-export function RxLogo({
-  size = 16,
-  className,
-}: {
-  size?: number;
-  className?: string;
-}) {
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src="/rx-logo.png"
-      width={size}
-      height={size}
-      alt=""
-      aria-hidden="true"
-      className={`rx-logo-img shrink-0${className ? ` ${className}` : ""}`}
-    />
-  );
-}
+export { RxLogo } from "@/components/rx-logo";
