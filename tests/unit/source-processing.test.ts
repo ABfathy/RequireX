@@ -13,12 +13,12 @@ vi.mock("@/lib/prisma", () => ({
   },
 }));
 
-vi.mock("@/server/services/google-genai", () => ({
+vi.mock("@/server/services/ai-generation", () => ({
   transcribeAudioToEnglish: vi.fn(),
 }));
 
 import { prisma } from "@/lib/prisma";
-import { transcribeAudioToEnglish } from "@/server/services/google-genai";
+import { transcribeAudioToEnglish } from "@/server/services/ai-generation";
 import {
   processAudioAsset,
   processPdfAsset,

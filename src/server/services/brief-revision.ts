@@ -1,4 +1,11 @@
 import { prisma } from "@/lib/prisma";
+import { toStreamError } from "@/server/errors";
+import {
+  extractJson,
+  normalizeBriefOutput,
+  reviseBriefFromBundle,
+  reviseBriefStreamFromBundle,
+} from "@/server/services/ai-generation";
 import {
   BriefPipelineError,
   buildSourceBundle,
@@ -9,15 +16,10 @@ import {
   type StreamEvent,
   textForPrompt,
 } from "@/server/services/brief-pipeline";
-import {
-  extractJson,
-  normalizeBriefOutput,
-  reviseBriefFromBundle,
-  reviseBriefStreamFromBundle,
-} from "@/server/services/google-genai";
 import { processSessionFileSources } from "@/server/services/source-processing";
 
 export { BriefPipelineError };
+export type { StreamEvent };
 
 export type RunBriefRevisionInput = {
   sessionId: string;
@@ -81,10 +83,7 @@ export async function runBriefRevision({
   });
 
   if (!session) {
-    throw new BriefPipelineError(
-      "SESSION_NOT_FOUND",
-      "Intake session was not found.",
-    );
+    throw new BriefPipelineError("SESSION_NOT_FOUND", "Session not found.");
   }
 
   const snapshot = await prisma.briefSnapshot.findUnique({
@@ -121,7 +120,7 @@ export async function runBriefRevision({
   if (assetsWithText.length === 0) {
     throw new BriefPipelineError(
       "NO_SOURCES",
-      "No text sources are available for this session.",
+      "Add at least one source with readable text before generating a brief.",
     );
   }
 
@@ -131,7 +130,7 @@ export async function runBriefRevision({
   if (bundle.assets.length === 0) {
     throw new BriefPipelineError(
       "EMPTY_BUNDLE",
-      "Source bundle was empty after assembly.",
+      "None of the sources had readable content to send to the AI.",
     );
   }
 
@@ -202,10 +201,7 @@ export async function* runBriefRevisionStream(
     });
 
     if (!session) {
-      throw new BriefPipelineError(
-        "SESSION_NOT_FOUND",
-        "Intake session was not found.",
-      );
+      throw new BriefPipelineError("SESSION_NOT_FOUND", "Session not found.");
     }
 
     const snapshot = await prisma.briefSnapshot.findUnique({
@@ -245,7 +241,7 @@ export async function* runBriefRevisionStream(
     if (assetsWithText.length === 0) {
       throw new BriefPipelineError(
         "NO_SOURCES",
-        "No text sources are available for this session.",
+        "Add at least one source with readable text before generating a brief.",
       );
     }
 
@@ -255,7 +251,7 @@ export async function* runBriefRevisionStream(
     if (bundle.assets.length === 0) {
       throw new BriefPipelineError(
         "EMPTY_BUNDLE",
-        "Source bundle was empty after assembly.",
+        "None of the sources had readable content to send to the AI.",
       );
     }
 
@@ -328,10 +324,15 @@ export async function* runBriefRevisionStream(
     };
   } catch (error) {
     const pipelineError = pipelineErrorFromUnknown(error);
-    yield {
-      type: "error",
+    console.error({
+      scope: "brief-revision",
+      message: "Brief revision failed.",
       code: pipelineError.code,
-      message: pipelineError.message,
-    };
+      errorMessage: pipelineError.message,
+    });
+    yield toStreamError(
+      pipelineError,
+      "Brief revision failed. Please try again.",
+    );
   }
 }

@@ -23,11 +23,8 @@ vi.mock("@/lib/prisma", () => ({
   },
 }));
 
-vi.mock("@/server/services/google-genai", () => ({
+vi.mock("@/server/services/ai-generation", () => ({
   generateBriefFromBundle: vi.fn(),
-  GoogleGenAIConfigError: class GoogleGenAIConfigError extends Error {
-    readonly code = "VERTEX_CONFIG_MISSING";
-  },
 }));
 
 vi.mock("@/server/services/source-processing", () => ({
@@ -36,8 +33,8 @@ vi.mock("@/server/services/source-processing", () => ({
 }));
 
 import { prisma } from "@/lib/prisma";
+import { generateBriefFromBundle } from "@/server/services/ai-generation";
 import { runBriefGeneration } from "@/server/services/brief-pipeline";
-import { generateBriefFromBundle } from "@/server/services/google-genai";
 
 const mockPrisma = prisma as unknown as {
   intakeSession: {
@@ -277,7 +274,7 @@ describe("runBriefGeneration", () => {
         sessionId: "session_1",
         requestedBy: "user_1",
       }),
-    ).rejects.toThrow("No text sources");
+    ).rejects.toThrow("Add at least one source");
 
     expect(mockGenerateBriefFromBundle).not.toHaveBeenCalled();
     expect(mockPrisma.$transaction).not.toHaveBeenCalled();

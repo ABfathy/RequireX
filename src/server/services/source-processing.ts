@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { transcribeAudioToEnglish } from "@/server/services/google-genai";
+import { transcribeAudioToEnglish } from "@/server/services/ai-generation";
 import { extractTextFromPdfBytes } from "@/server/services/pdf-text";
 
 import type {

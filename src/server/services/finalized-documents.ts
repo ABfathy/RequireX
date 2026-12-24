@@ -1,11 +1,12 @@
 import { prisma } from "@/lib/prisma";
+import { AIProviderError, isAppError, toStreamError } from "@/server/errors";
 import {
   extractJson,
   type FinalizedBriefVersion,
   generateFinalizedDocumentFromBriefs,
   generateFinalizedDocumentRevision,
   generateFinalizedDocumentStreamFromBriefs,
-} from "@/server/services/google-genai";
+} from "@/server/services/ai-generation";
 import {
   type BriefClaimOutput,
   type FinalizedDocumentOutput,
@@ -49,8 +50,15 @@ const FINALIZED_SECTION_LIMITS = {
   userFlows: 16,
 } satisfies Record<keyof FinalizedDocumentOutput, number>;
 
+/** Only malformed model output is worth retrying; auth/rate-limit/etc. aren't. */
+function isRetryableModelError(error: { code: string }) {
+  return !(error instanceof AIProviderError) || error.kind === "bad_output";
+}
+
 function finalizedErrorFromUnknown(error: unknown) {
   if (error instanceof FinalizedDocumentGenerationError) return error;
+  // AI/storage errors keep their classification (and user-facing message).
+  if (isAppError(error)) return error;
   if (error instanceof Error) {
     return new FinalizedDocumentGenerationError(
       error.message,
@@ -82,9 +90,7 @@ function briefVersionForPrompt(brief: {
   };
 }
 
-function normalizeFinalizedOutput(
-  raw: unknown,
-): FinalizedDocumentOutput {
+function normalizeFinalizedOutput(raw: unknown): FinalizedDocumentOutput {
   const object =
     raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
 
@@ -99,7 +105,12 @@ function normalizeFinalizedOutput(
       >
     ).map((key) => {
       const value = object[key];
-      return [key, Array.isArray(value) ? value.slice(0, FINALIZED_SECTION_LIMITS[key]) : value];
+      return [
+        key,
+        Array.isArray(value)
+          ? value.slice(0, FINALIZED_SECTION_LIMITS[key])
+          : value,
+      ];
     }),
   );
 
@@ -113,6 +124,7 @@ async function generateWithRetry(briefVersions: FinalizedBriefVersion[]) {
     );
   } catch (error) {
     const firstError = finalizedErrorFromUnknown(error);
+    if (!isRetryableModelError(firstError)) throw firstError;
     try {
       return normalizeFinalizedOutput(
         await generateFinalizedDocumentFromBriefs(
@@ -139,6 +151,7 @@ async function generateRevisionWithRetry(
     );
   } catch (error) {
     const firstError = finalizedErrorFromUnknown(error);
+    if (!isRetryableModelError(firstError)) throw firstError;
     try {
       return normalizeFinalizedOutput(
         await generateFinalizedDocumentRevision(
@@ -526,10 +539,15 @@ export async function* createFinalizedDocumentStream({
     };
   } catch (error) {
     const finalError = finalizedErrorFromUnknown(error);
-    yield {
-      type: "error",
+    console.error({
+      scope: "finalized-documents",
+      message: "Finalized document stream failed.",
       code: finalError.code,
-      message: finalError.message,
-    };
+      errorMessage: finalError.message,
+    });
+    yield toStreamError(
+      finalError,
+      "Finalized document generation failed. Please try again.",
+    );
   }
 }
