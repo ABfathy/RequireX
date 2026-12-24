@@ -11,7 +11,7 @@
 import { Type } from "@google/genai";
 import { z } from "zod";
 
-import { normalizeMermaidCode } from "@/lib/mermaid";
+import { normalizeMermaidCode, repairSequenceHeadings } from "@/lib/mermaid";
 import { prisma } from "@/lib/prisma";
 import { type AIResponse, getAIProvider } from "@/server/ai";
 import {
@@ -80,7 +80,9 @@ Rules:
 - If a message or display label includes the standalone word "end", wrap that text in quotes or brackets to avoid Mermaid parser issues
 - Use ->> for requests, -->> for responses
 - Use "activate/deactivate" around long-running operations
-- Use "loop" for retry/polling, "alt/else" for conditional branches
+- Use "loop" for retry/polling, "alt/else" for conditional branches, and close each one with its own "end" line
+- After the participants, every line must be a message, "activate/deactivate", a "Note over", or a line that opens, splits or closes a "loop"/"alt" block
+- To introduce a new phase, write a note, for example: Note over FE,API: Admin reviews the request
 - Identify actors from requirements: user, frontend, backend, services, databases, third-parties
 - Maximum 15 messages`,
 
@@ -423,6 +425,16 @@ async function requestDiagram(
   });
 }
 
+/** Fix a known model mistake locally when that avoids another model call. */
+async function repairLocally(diagramType: DiagramType, mermaidCode: string) {
+  if (diagramType !== "SEQUENCE") return mermaidCode;
+  if ((await validateMermaid(mermaidCode)).ok) return mermaidCode;
+
+  const repaired = repairSequenceHeadings(mermaidCode);
+  if (repaired === mermaidCode) return mermaidCode;
+  return (await validateMermaid(repaired)).ok ? repaired : mermaidCode;
+}
+
 /**
  * Ask the model for a diagram and repair it until it validates (or attempts
  * run out). `seed` starts in repair mode from an existing diagram — used when
@@ -449,6 +461,7 @@ async function produceValidDiagram(input: {
     let parsed: DiagramOutput | null = null;
     try {
       parsed = parseDiagramResponse(response, attempt);
+      parsed.mermaidCode = await repairLocally(diagramType, parsed.mermaidCode);
       await assertValidDiagram(diagramType, parsed.mermaidCode, attempt);
       return parsed;
     } catch (error) {

@@ -80,3 +80,34 @@ export function normalizeMermaidCode(code: string) {
 
   return trimmed;
 }
+
+/** Words that start a real sequence statement, so never an invented heading. */
+const SEQUENCE_KEYWORDS = new Set(
+  "accdescr acctitle activate actor alt and autonumber box break create critical deactivate destroy else end link links loop note opt option par participant properties rect title".split(
+    " ",
+  ),
+);
+
+/**
+ * Models like to label phases with a made-up heading ("Admin flow:" or
+ * "rec Admin:"), which sequence diagrams don't support. Turn each one into a
+ * note spanning the declared participants, the valid way to say the same.
+ *
+ * This guesses at intent, so only use it on generated code that has already
+ * failed to parse, and check the result: it can misread valid Mermaid.
+ */
+export function repairSequenceHeadings(code: string) {
+  const participants = [
+    ...code.matchAll(/^\s*(?:participant|actor)\s+(.+?)(?:\s+as\s.*)?\s*$/gm),
+  ].map((match) => match[1]);
+  if (participants.length === 0) return code;
+  const span = [...new Set([participants[0], participants.at(-1)])].join(",");
+
+  return code.replace(
+    /^([ \t]*)(?:rec[ \t]+)?((\w+)[\w &/-]*):[ \t]*$/gm,
+    (line, indent: string, heading: string, firstWord: string) =>
+      SEQUENCE_KEYWORDS.has(firstWord.toLowerCase())
+        ? line
+        : `${indent}Note over ${span}: ${heading}`,
+  );
+}
