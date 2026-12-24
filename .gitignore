@@ -54,3 +54,6 @@ next-env.d.ts
 /.claude
 # local file storage
 /.data
+
+# local launch-video media (screenshots, recordings, renders)
+/media
