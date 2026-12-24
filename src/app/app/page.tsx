@@ -9,6 +9,7 @@ import {
   listBundledProjectsForUser,
 } from "@/server/services/projects";
 import { getLatestSnapshot } from "@/server/services/snapshot";
+import { getStorageDriver } from "@/server/storage";
 
 type PageProps = {
   searchParams: Promise<{ projectId?: string }>;
@@ -120,6 +121,7 @@ export default async function InternalWorkspacePage({
       hasSnapshot={Boolean(latestSnapshot)}
       initialSnapshotId={latestSnapshot?.id ?? null}
       initialDocumentType={latestSnapshot?.documentType ?? null}
+      uploadDriver={getStorageDriver()}
     />
   );
 }

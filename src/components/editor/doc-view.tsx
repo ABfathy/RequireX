@@ -1094,6 +1094,7 @@ export interface DocViewProps {
   onShareBrief?: () => void;
   diagrams?: import("@/components/editor/diagrams-shell").DiagramItem[];
   diagramsLoading?: boolean;
+  diagramActions?: import("@/components/editor/diagrams-shell").DiagramActions;
   diagramError?: string | null;
   onRequestRegenerate?: (snapshotId: string) => void;
   regeneratedSnapshotIds?: Set<string>;
@@ -1149,6 +1150,7 @@ export function DocView({
   diagramError,
   diagrams = [],
   diagramsLoading = false,
+  diagramActions,
   regeneratedSnapshotIds,
 }: DocViewProps) {
   const [filterOpen, setFilterOpen] = useState(false);
@@ -1305,7 +1307,6 @@ export function DocView({
 
         {/* Actions — flex-1 so it fills space; justify-between splits left/right groups */}
         <div className="flex items-center justify-between flex-1 min-w-0 max-md:w-full max-md:gap-1">
-
           {/* Left group: Filter + Share */}
           <div className="flex items-center gap-1.5">
             {filterOpen ? (
@@ -1371,92 +1372,103 @@ export function DocView({
 
           {/* Right group: Finalize + Generate */}
           <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            disabled={finalizedDisabled}
-            title={
-              finalizing
-                ? "Finalized document generation in progress"
-                : finalizedDisabled
-                  ? "Generate a brief first"
-                  : undefined
-            }
-            onClick={onCreateFinalizedDocument}
-            className="inline-flex items-center justify-center gap-1.5 h-[26px] px-2.5 rounded-[7px] text-[11px] font-medium transition-[color,background-color,filter,transform,scale] duration-[120ms] hover:brightness-[1.08] active:scale-[0.96] disabled:hover:brightness-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-ring)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap shrink-0"
-            style={
-              !finalizedDisabled
-                ? {
-                    background:
-                      "linear-gradient(180deg, color-mix(in srgb, var(--surface-2) 90%, white 10%), var(--surface-3))",
-                    color: "var(--fg-primary)",
-                    border: "1px solid color-mix(in srgb, var(--border-strong) 80%, transparent)",
-                  }
-                : {
-                    background: "var(--surface-3)",
-                    color: "var(--fg-muted)",
-                    border: "1px solid color-mix(in srgb, var(--border) 75%, transparent)",
-                  }
-            }
-          >
-            <Icons.FileText
-              size={11}
-              aria-hidden="true"
-              className={finalizing ? "animate-pulse shrink-0" : "shrink-0"}
-            />
-            <span className="max-md:hidden">{finalizing ? "Finalizing..." : "Create Finalized"}</span>
-            <span className="md:hidden">{finalizing ? "…" : "Finalize"}</span>
-          </button>
-          <button
-            type="button"
-            disabled={generateDisabled}
-            title={
-              generating
-                ? "Generation in progress"
-                : appState === "no-session"
-                  ? "Create a project first"
-                  : appState === "no-sources"
-                    ? "Add at least one source before generating"
-                    : generateDisabled
-                      ? "Cannot generate right now"
-                      : undefined
-            }
-            onClick={onGenerateBrief}
-            className="inline-flex items-center justify-center gap-1.5 h-[26px] px-2.5 rounded-[7px] text-[11px] font-medium transition-[color,background-color,filter,transform,scale] duration-[120ms] hover:brightness-[1.1] active:scale-[0.96] disabled:hover:brightness-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-ring)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap shrink-0"
-            style={
-              canGenerate && !generateDisabled
-                ? {
-                    background:
-                      "linear-gradient(135deg, color-mix(in srgb, var(--accent) 92%, white 8%), color-mix(in srgb, var(--accent) 72%, black 28%))",
-                    color: "var(--accent-fg)",
-                    boxShadow:
-                      "inset 0 1px 0 color-mix(in srgb, white 18%, transparent)",
-                  }
-                : {
-                    background: "var(--surface-3)",
-                    color: "var(--fg-muted)",
-                  }
-            }
-          >
-            {hasSnapshot && !generating ? (
-              <Icons.Refresh size={11} aria-hidden="true" className="shrink-0" />
-            ) : (
-              <Icons.Download
+            <button
+              type="button"
+              disabled={finalizedDisabled}
+              title={
+                finalizing
+                  ? "Finalized document generation in progress"
+                  : finalizedDisabled
+                    ? "Generate a brief first"
+                    : undefined
+              }
+              onClick={onCreateFinalizedDocument}
+              className="inline-flex items-center justify-center gap-1.5 h-[26px] px-2.5 rounded-[7px] text-[11px] font-medium transition-[color,background-color,filter,transform,scale] duration-[120ms] hover:brightness-[1.08] active:scale-[0.96] disabled:hover:brightness-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-ring)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap shrink-0"
+              style={
+                !finalizedDisabled
+                  ? {
+                      background:
+                        "linear-gradient(180deg, color-mix(in srgb, var(--surface-2) 90%, white 10%), var(--surface-3))",
+                      color: "var(--fg-primary)",
+                      border:
+                        "1px solid color-mix(in srgb, var(--border-strong) 80%, transparent)",
+                    }
+                  : {
+                      background: "var(--surface-3)",
+                      color: "var(--fg-muted)",
+                      border:
+                        "1px solid color-mix(in srgb, var(--border) 75%, transparent)",
+                    }
+              }
+            >
+              <Icons.FileText
                 size={11}
                 aria-hidden="true"
-                className={generating ? "animate-spin shrink-0" : "shrink-0"}
+                className={finalizing ? "animate-pulse shrink-0" : "shrink-0"}
               />
-            )}
-            <span>
-              {generating
-                ? "Generating..."
-                : hasSnapshot
-                  ? "Regenerate"
-                  : "Generate Brief"}
-            </span>
-          </button>
-          </div>{/* end right group */}
-        </div>{/* end actions */}
-      </div>{/* end topbar */}
+              <span className="max-md:hidden">
+                {finalizing ? "Finalizing..." : "Create Finalized"}
+              </span>
+              <span className="md:hidden">{finalizing ? "…" : "Finalize"}</span>
+            </button>
+            <button
+              type="button"
+              disabled={generateDisabled}
+              title={
+                generating
+                  ? "Generation in progress"
+                  : appState === "no-session"
+                    ? "Create a project first"
+                    : appState === "no-sources"
+                      ? "Add at least one source before generating"
+                      : generateDisabled
+                        ? "Cannot generate right now"
+                        : undefined
+              }
+              onClick={onGenerateBrief}
+              className="inline-flex items-center justify-center gap-1.5 h-[26px] px-2.5 rounded-[7px] text-[11px] font-medium transition-[color,background-color,filter,transform,scale] duration-[120ms] hover:brightness-[1.1] active:scale-[0.96] disabled:hover:brightness-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-ring)] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap shrink-0"
+              style={
+                canGenerate && !generateDisabled
+                  ? {
+                      background:
+                        "linear-gradient(135deg, color-mix(in srgb, var(--accent) 92%, white 8%), color-mix(in srgb, var(--accent) 72%, black 28%))",
+                      color: "var(--accent-fg)",
+                      boxShadow:
+                        "inset 0 1px 0 color-mix(in srgb, white 18%, transparent)",
+                    }
+                  : {
+                      background: "var(--surface-3)",
+                      color: "var(--fg-muted)",
+                    }
+              }
+            >
+              {hasSnapshot && !generating ? (
+                <Icons.Refresh
+                  size={11}
+                  aria-hidden="true"
+                  className="shrink-0"
+                />
+              ) : (
+                <Icons.Download
+                  size={11}
+                  aria-hidden="true"
+                  className={generating ? "animate-spin shrink-0" : "shrink-0"}
+                />
+              )}
+              <span>
+                {generating
+                  ? "Generating..."
+                  : hasSnapshot
+                    ? "Regenerate"
+                    : "Generate Brief"}
+              </span>
+            </button>
+          </div>
+          {/* end right group */}
+        </div>
+        {/* end actions */}
+      </div>
+      {/* end topbar */}
 
       {showTabBar && (
         <div
@@ -1535,7 +1547,11 @@ export function DocView({
                   className="inline-flex items-center gap-1 h-full min-w-0 px-2 rounded-l-[4px] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-ring)] cursor-pointer"
                   style={{ color: "inherit" }}
                 >
-                  <Icons.MessageSquare size={11} aria-hidden="true" className="shrink-0" />
+                  <Icons.MessageSquare
+                    size={11}
+                    aria-hidden="true"
+                    className="shrink-0"
+                  />
                   <span className="truncate">{tab.label}</span>
                 </button>
                 <button
@@ -1644,12 +1660,18 @@ export function DocView({
           <FeedbackTab
             sessionId={sessionId}
             snapshotId={activeFeedbackTab.snapshotId}
-            alreadyRegenerated={regeneratedSnapshotIds?.has(activeFeedbackTab.snapshotId)}
+            alreadyRegenerated={regeneratedSnapshotIds?.has(
+              activeFeedbackTab.snapshotId,
+            )}
             onRequestRegenerate={onRequestRegenerate}
             onFeedbackReviewed={onFeedbackReviewed}
           />
         ) : showingDiagrams ? (
-          <DiagramsShell diagrams={diagrams} loading={diagramsLoading} />
+          <DiagramsShell
+            diagrams={diagrams}
+            loading={diagramsLoading}
+            actions={diagramActions}
+          />
         ) : showingComparison ? (
           activeComparisonContent
         ) : streamingLines && streamingLines.length > 0 ? (

@@ -1,90 +1,80 @@
-import { FinishReason, type GenerateContentResponse } from "@google/genai";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { AIResponse } from "@/server/ai";
+import { AIProviderError } from "@/server/errors";
 
 const mocks = vi.hoisted(() => ({
   briefSnapshotFindUnique: vi.fn(),
-  briefDiagramDeleteMany: vi.fn(),
-  briefDiagramCreate: vi.fn(),
-  generateContent: vi.fn(),
-  mermaidInitialize: vi.fn(),
-  mermaidParse: vi.fn(),
-  mermaidRender: vi.fn(),
+  briefDiagramFindFirst: vi.fn(),
+  briefDiagramUpdate: vi.fn(),
+  briefDiagramDelete: vi.fn(),
+  txDeleteMany: vi.fn(),
+  txCreate: vi.fn(),
+  generate: vi.fn(),
+  validateMermaid: vi.fn(),
 }));
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    briefSnapshot: {
-      findUnique: mocks.briefSnapshotFindUnique,
-    },
+    briefSnapshot: { findUnique: mocks.briefSnapshotFindUnique },
     briefDiagram: {
-      deleteMany: mocks.briefDiagramDeleteMany,
-      create: mocks.briefDiagramCreate,
+      findFirst: mocks.briefDiagramFindFirst,
+      update: mocks.briefDiagramUpdate,
+      delete: mocks.briefDiagramDelete,
     },
+    $transaction: (fn: (tx: unknown) => unknown) =>
+      fn({
+        briefDiagram: {
+          deleteMany: mocks.txDeleteMany,
+          create: mocks.txCreate,
+        },
+      }),
   },
 }));
 
-vi.mock("@/server/services/google-genai", async () => {
-  const { z } = await import("zod");
+vi.mock("@/server/ai", () => ({
+  getAIProvider: () => ({
+    name: "gemini",
+    modelFor: () => "test-model",
+    generate: mocks.generate,
+  }),
+}));
 
+vi.mock("@/server/mermaid-validate", async () => {
+  const actual = await vi.importActual<
+    typeof import("@/server/mermaid-validate")
+  >("@/server/mermaid-validate");
   return {
-    MODEL: "gemini-2.5-flash",
-    STRUCTURED_OUTPUT_MAX_TOKENS: 16_384,
-    getClient: () => ({
-      models: {
-        generateContent: mocks.generateContent,
-      },
-    }),
-    getStructuredResponseMetadata: (response: GenerateContentResponse) => ({
-      finishReason: response.candidates?.[0]?.finishReason ?? null,
-      finishMessage: response.candidates?.[0]?.finishMessage ?? null,
-      tokenCount: null,
-      candidateCount: response.candidates?.length ?? 0,
-      totalTokenCount: null,
-      candidateTokenCount: null,
-    }),
-    parseStructuredResponse: <T,>(
-      response: GenerateContentResponse,
-      schema: { parse: (input: unknown) => T },
-    ) => ({
-      rawText: response.text ?? "",
-      parsed: schema.parse(JSON.parse(response.text ?? "")),
-      metadata: {
-        finishReason: response.candidates?.[0]?.finishReason ?? null,
-      },
-    }),
+    inferDiagramType: actual.inferDiagramType,
+    summarizeMermaidError: actual.summarizeMermaidError,
+    validateMermaid: mocks.validateMermaid,
   };
 });
-
-vi.mock("mermaid", () => ({
-  default: {
-    initialize: mocks.mermaidInitialize,
-    parse: mocks.mermaidParse,
-    render: mocks.mermaidRender,
-  },
-}));
 
 import {
   DiagramGenerationError,
   generateDiagram,
+  repairDiagram,
+  updateDiagram,
 } from "@/server/services/diagram-generation";
 
-function createResponse(input: {
-  text?: string;
-  finishReason?: FinishReason;
-  finishMessage?: string;
-}) {
+function response(
+  text: string,
+  finishReason: AIResponse["finishReason"] = "stop",
+): AIResponse {
   return {
-    text: input.text,
-    candidates: [
-      {
-        finishReason: input.finishReason ?? FinishReason.STOP,
-        finishMessage: input.finishMessage,
-      },
-    ],
-  } as GenerateContentResponse;
+    text,
+    provider: "gemini",
+    model: "test-model",
+    finishReason,
+    rawFinishReason: finishReason,
+    finishMessage: null,
+    totalTokens: null,
+    outputTokens: null,
+  };
 }
 
-function createPayload(mermaidCode: string) {
+function payload(mermaidCode: string) {
   return JSON.stringify({
     title: "System Flow",
     mermaidCode,
@@ -92,9 +82,15 @@ function createPayload(mermaidCode: string) {
   });
 }
 
-describe("generateDiagram", () => {
-  const originalDocument = globalThis.document;
+const input = {
+  snapshotId: "550e8400-e29b-41d4-a716-446655440000",
+  sessionId: "550e8400-e29b-41d4-a716-446655440001",
+  diagramType: "FLOWCHART" as const,
+};
 
+const VALID = "flowchart TD\nA[Start] --> B[End]";
+
+describe("generateDiagram", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.briefSnapshotFindUnique.mockResolvedValue({
@@ -105,220 +101,220 @@ describe("generateDiagram", () => {
         { section: "FOLLOW_UP", text: "Need MFA?", reason: "Security gap" },
       ],
     });
-    mocks.briefDiagramDeleteMany.mockResolvedValue({ count: 1 });
-    mocks.briefDiagramCreate.mockImplementation(async ({ data }) => ({
+    mocks.txDeleteMany.mockResolvedValue({ count: 1 });
+    mocks.txCreate.mockImplementation(async ({ data }) => ({
       id: "diagram_1",
       createdAt: new Date("2026-05-14T12:00:00.000Z"),
       ...data,
     }));
-    mocks.mermaidParse.mockResolvedValue({ diagramType: "flowchart-v2" });
-    mocks.mermaidRender.mockResolvedValue({ svg: "<svg />" });
-    // Node test environment has no DOM, which intentionally skips render validation.
-    // Some tests override this to exercise render validation explicitly.
-    // @ts-expect-error test cleanup
-    delete globalThis.document;
+    mocks.validateMermaid.mockResolvedValue({
+      ok: true,
+      validator: "mermaid",
+      diagramType: "flowchart-v2",
+    });
   });
 
-  afterEach(() => {
-    if (originalDocument) {
-      globalThis.document = originalDocument;
-    } else {
-      // @ts-expect-error test cleanup
-      delete globalThis.document;
-    }
+  it("persists a valid diagram, replacing the previous one atomically", async () => {
+    mocks.generate.mockResolvedValueOnce(response(payload(VALID)));
+
+    const diagram = await generateDiagram(input);
+
+    expect(mocks.generate).toHaveBeenCalledTimes(1);
+    expect(mocks.generate.mock.calls[0]![0]).toMatchObject({
+      task: "diagram",
+      schemaName: "mermaid_diagram",
+    });
+    expect(mocks.txDeleteMany).toHaveBeenCalledWith({
+      where: { snapshotId: input.snapshotId, diagramType: "FLOWCHART" },
+    });
+    expect(diagram.mermaidCode).toBe(VALID);
   });
 
-  it("persists a valid Mermaid diagram", async () => {
-    mocks.generateContent.mockResolvedValueOnce(
-      createResponse({
-        text: createPayload("flowchart TD\nA[Start]-->B[End]"),
-      }),
+  it("strips markdown fences around the Mermaid code", async () => {
+    mocks.generate.mockResolvedValueOnce(
+      response(payload("```mermaid\n" + VALID + "\n```")),
     );
 
-    const result = await generateDiagram({
-      snapshotId: "550e8400-e29b-41d4-a716-446655440000",
-      sessionId: "550e8400-e29b-41d4-a716-446655440001",
-      diagramType: "FLOWCHART",
-      userContext: "Keep it simple",
-    });
-
-    expect(result.title).toBe("System Flow");
-    expect(mocks.briefDiagramDeleteMany).toHaveBeenCalledWith({
-      where: {
-        snapshotId: "550e8400-e29b-41d4-a716-446655440000",
-        diagramType: "FLOWCHART",
-      },
-    });
-    expect(mocks.briefDiagramCreate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          mermaidCode: "flowchart TD\nA[Start]-->B[End]",
-        }),
-      }),
-    );
+    const diagram = await generateDiagram(input);
+    expect(diagram.mermaidCode).toBe(VALID);
   });
 
   it("repairs invalid JSON responses", async () => {
-    mocks.generateContent
-      .mockResolvedValueOnce(
-        createResponse({
-          text: "{",
-        }),
-      )
-      .mockResolvedValueOnce(
-        createResponse({
-          text: createPayload("flowchart TD\nA-->B"),
-        }),
-      );
+    mocks.generate
+      .mockResolvedValueOnce(response("not json"))
+      .mockResolvedValueOnce(response(payload(VALID)));
 
-    const result = await generateDiagram({
-      snapshotId: "550e8400-e29b-41d4-a716-446655440000",
-      sessionId: "550e8400-e29b-41d4-a716-446655440001",
-      diagramType: "FLOWCHART",
-    });
+    await generateDiagram(input);
 
-    expect(result.mermaidCode).toContain("flowchart TD");
-    expect(mocks.generateContent).toHaveBeenCalledTimes(2);
+    expect(mocks.generate).toHaveBeenCalledTimes(2);
+    const repairMessages = mocks.generate.mock.calls[1]![0].messages;
+    expect(repairMessages).toHaveLength(3);
+    expect(repairMessages[2].parts[0].text).toMatch(/valid JSON object/);
   });
 
-  it("retries once after an empty model response", async () => {
-    mocks.generateContent
-      .mockResolvedValueOnce(
-        createResponse({
-          text: "",
-          finishReason: FinishReason.STOP,
-        }),
-      )
-      .mockResolvedValueOnce(
-        createResponse({
-          text: createPayload("flowchart TD\nA-->B"),
-        }),
-      );
+  it("retries after an empty or truncated model response", async () => {
+    mocks.generate
+      .mockResolvedValueOnce(response(""))
+      .mockResolvedValueOnce(response(payload(VALID).slice(0, 20), "length"))
+      .mockResolvedValueOnce(response(payload(VALID)));
 
-    const result = await generateDiagram({
-      snapshotId: "550e8400-e29b-41d4-a716-446655440000",
-      sessionId: "550e8400-e29b-41d4-a716-446655440001",
-      diagramType: "FLOWCHART",
-    });
-
-    expect(result.id).toBe("diagram_1");
-    expect(mocks.generateContent).toHaveBeenCalledTimes(2);
+    const diagram = await generateDiagram(input);
+    expect(mocks.generate).toHaveBeenCalledTimes(3);
+    expect(diagram.title).toBe("System Flow");
   });
 
-  it("repairs Mermaid parse failures", async () => {
-    mocks.generateContent
+  it("feeds Mermaid parse errors back to the model", async () => {
+    mocks.validateMermaid
+      .mockResolvedValueOnce({
+        ok: false,
+        validator: "mermaid",
+        message: "Parse error on line 2: Expecting 'SQE', got 'PS'",
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        validator: "mermaid",
+        diagramType: "flowchart-v2",
+      });
+    mocks.generate
       .mockResolvedValueOnce(
-        createResponse({
-          text: createPayload("flowchart TD\nA-->"),
-        }),
+        response(payload("flowchart TD\nA[Start (x)] --> B")),
       )
-      .mockResolvedValueOnce(
-        createResponse({
-          text: createPayload("flowchart TD\nA-->B"),
-        }),
-      );
-    mocks.mermaidParse
-      .mockRejectedValueOnce(new Error("Unexpected end of input"))
-      .mockResolvedValueOnce({ diagramType: "flowchart-v2" });
+      .mockResolvedValueOnce(response(payload(VALID)));
 
-    const result = await generateDiagram({
-      snapshotId: "550e8400-e29b-41d4-a716-446655440000",
-      sessionId: "550e8400-e29b-41d4-a716-446655440001",
-      diagramType: "FLOWCHART",
-    });
+    const diagram = await generateDiagram(input);
 
-    expect(result.mermaidCode).toBe("flowchart TD\nA-->B");
-    expect(mocks.generateContent).toHaveBeenCalledTimes(2);
+    expect(diagram.mermaidCode).toBe(VALID);
+    const repairText =
+      mocks.generate.mock.calls[1]![0].messages[2].parts[0].text;
+    expect(repairText).toContain("Parse error on line 2");
+    // The previous attempt is replayed as the model turn.
+    expect(mocks.generate.mock.calls[1]![0].messages[1].role).toBe("model");
   });
 
-  it("repairs Mermaid render failures after parse succeeds", async () => {
-    globalThis.document = {} as Document;
-    mocks.generateContent
-      .mockResolvedValueOnce(
-        createResponse({
-          text: createPayload("flowchart TD\nA-->B"),
-        }),
-      )
-      .mockResolvedValueOnce(
-        createResponse({
-          text: createPayload("flowchart TD\nA[Start]-->B[End]"),
-        }),
-      );
-    mocks.mermaidRender
-      .mockRejectedValueOnce(new Error("Layout failed"))
-      .mockResolvedValueOnce({ svg: "<svg />" });
-
-    const result = await generateDiagram({
-      snapshotId: "550e8400-e29b-41d4-a716-446655440000",
-      sessionId: "550e8400-e29b-41d4-a716-446655440001",
-      diagramType: "FLOWCHART",
+  it("gives up with a typed error after the repair budget is spent", async () => {
+    mocks.validateMermaid.mockResolvedValue({
+      ok: false,
+      validator: "mermaid",
+      message: "Parse error",
     });
+    mocks.generate.mockResolvedValue(response(payload("flowchart TD\nA-->")));
 
-    expect(result.mermaidCode).toContain("A[Start]");
-    expect(mocks.generateContent).toHaveBeenCalledTimes(2);
-  });
-
-  it("throws a typed validation error when Mermaid stays invalid after repair", async () => {
-    mocks.generateContent
-      .mockResolvedValueOnce(
-        createResponse({
-          text: createPayload("flowchart TD\nA-->"),
-        }),
-      )
-      .mockResolvedValueOnce(
-        createResponse({
-          text: createPayload("flowchart TD\nA-->"),
-        }),
-      );
-    mocks.mermaidParse.mockRejectedValue(new Error("Broken Mermaid"));
-
-    await expect(
-      generateDiagram({
-        snapshotId: "550e8400-e29b-41d4-a716-446655440000",
-        sessionId: "550e8400-e29b-41d4-a716-446655440001",
-        diagramType: "FLOWCHART",
-      }),
-    ).rejects.toMatchObject({
+    await expect(generateDiagram(input)).rejects.toMatchObject({
+      name: "DiagramGenerationError",
       code: "INVALID_MERMAID_PARSE",
+      status: 422,
+      publicCode: "DIAGRAM_MERMAID_PARSE_FAILED",
     });
+    expect(mocks.generate).toHaveBeenCalledTimes(3);
+    expect(mocks.txCreate).not.toHaveBeenCalled();
   });
 
-  it("throws a typed mismatch error when the diagram family stays wrong", async () => {
-    mocks.generateContent
-      .mockResolvedValueOnce(
-        createResponse({
-          text: createPayload("sequenceDiagram\nparticipant A\nA->>B: hi"),
-        }),
-      )
-      .mockResolvedValueOnce(
-        createResponse({
-          text: createPayload("sequenceDiagram\nparticipant A\nA->>B: hi again"),
-        }),
-      );
-    mocks.mermaidParse.mockResolvedValue({ diagramType: "sequence" });
+  it("rejects the wrong diagram family", async () => {
+    mocks.validateMermaid.mockResolvedValue({
+      ok: true,
+      validator: "mermaid",
+      diagramType: "sequence",
+    });
+    mocks.generate.mockResolvedValue(
+      response(payload("sequenceDiagram\nA->>B: hi")),
+    );
 
-    await expect(
-      generateDiagram({
-        snapshotId: "550e8400-e29b-41d4-a716-446655440000",
-        sessionId: "550e8400-e29b-41d4-a716-446655440001",
-        diagramType: "FLOWCHART",
-      }),
-    ).rejects.toMatchObject({
+    await expect(generateDiagram(input)).rejects.toMatchObject({
       code: "DIAGRAM_TYPE_MISMATCH",
     });
   });
 
-  it("throws SNAPSHOT_NOT_FOUND when the snapshot is missing", async () => {
+  it("does not retry provider errors such as rate limits", async () => {
+    mocks.generate.mockRejectedValueOnce(
+      new AIProviderError("rate_limit", "openrouter", "429"),
+    );
+
+    await expect(generateDiagram(input)).rejects.toBeInstanceOf(
+      AIProviderError,
+    );
+    expect(mocks.generate).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports a missing snapshot", async () => {
     mocks.briefSnapshotFindUnique.mockResolvedValueOnce(null);
+    await expect(generateDiagram(input)).rejects.toBeInstanceOf(
+      DiagramGenerationError,
+    );
+    expect(mocks.generate).not.toHaveBeenCalled();
+  });
+});
+
+describe("repairDiagram / updateDiagram", () => {
+  const stored = {
+    id: "diagram_1",
+    snapshotId: input.snapshotId,
+    sessionId: input.sessionId,
+    diagramType: "FLOWCHART" as const,
+    title: "System Flow",
+    mermaidCode: "flowchart TD\nA[Broken (x)] --> B",
+    description: null,
+    createdAt: new Date("2026-05-14T12:00:00.000Z"),
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.briefDiagramFindFirst.mockResolvedValue(stored);
+    mocks.briefSnapshotFindUnique.mockResolvedValue({
+      claims: [],
+      questions: [],
+    });
+    mocks.briefDiagramUpdate.mockImplementation(async ({ data }) => ({
+      ...stored,
+      ...data,
+    }));
+    mocks.validateMermaid.mockResolvedValue({
+      ok: true,
+      validator: "mermaid",
+      diagramType: "flowchart-v2",
+    });
+  });
+
+  it("starts in repair mode with the browser's render error", async () => {
+    mocks.generate.mockResolvedValueOnce(response(payload(VALID)));
+
+    const repaired = await repairDiagram({
+      diagramId: "diagram_1",
+      sessionId: input.sessionId,
+      renderError: "Lexical error on line 2",
+    });
+
+    expect(repaired.mermaidCode).toBe(VALID);
+    const messages = mocks.generate.mock.calls[0]![0].messages;
+    expect(messages).toHaveLength(3);
+    expect(messages[1].parts[0].text).toContain("Broken (x)");
+    expect(messages[2].parts[0].text).toContain("Lexical error on line 2");
+  });
+
+  it("rejects manual edits that don't parse, with the parser's message", async () => {
+    mocks.validateMermaid.mockResolvedValueOnce({
+      ok: false,
+      validator: "mermaid",
+      message:
+        "Parse error on line 3:\n...A -->\n-----^\nExpecting 'NODE_STRING', got 'EOF'",
+    });
 
     await expect(
-      generateDiagram({
-        snapshotId: "550e8400-e29b-41d4-a716-446655440000",
-        sessionId: "550e8400-e29b-41d4-a716-446655440001",
-        diagramType: "FLOWCHART",
+      updateDiagram({
+        diagramId: "diagram_1",
+        sessionId: input.sessionId,
+        mermaidCode: "flowchart TD\nA -->",
       }),
     ).rejects.toMatchObject({
-      code: "SNAPSHOT_NOT_FOUND",
+      code: "INVALID_MERMAID_PARSE",
+      userMessage: expect.stringContaining("Syntax error on line 3"),
     });
+    expect(mocks.briefDiagramUpdate).not.toHaveBeenCalled();
+  });
+
+  it("reports diagrams from other sessions as not found", async () => {
+    mocks.briefDiagramFindFirst.mockResolvedValueOnce(null);
+    await expect(
+      updateDiagram({ diagramId: "x", sessionId: input.sessionId, title: "t" }),
+    ).rejects.toMatchObject({ code: "DIAGRAM_NOT_FOUND", status: 404 });
   });
 });
