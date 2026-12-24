@@ -1,6 +1,5 @@
 "use client";
 
-import { useUser } from "@clerk/nextjs";
 import { useCallback, useState } from "react";
 import { useFormStatus } from "react-dom";
 
@@ -8,6 +7,8 @@ import { SettingsPanel } from "@/components/editor/settings-panel";
 import { Icons } from "@/components/icons";
 import { IconButton } from "@/components/ui/icon-button";
 import { Kbd } from "@/components/ui/kbd";
+import { errorMessage } from "@/lib/api-client";
+import { useCurrentUser } from "@/lib/auth/client";
 import { useIsMac } from "@/lib/hooks/use-is-mac";
 import { createProjectAction } from "@/server/actions/projects";
 
@@ -64,7 +65,7 @@ export function ProjectSidebar({
 }: ProjectSidebarProps) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [creating, setCreating] = useState(false);
-  const { user } = useUser();
+  const { user } = useCurrentUser();
   const isMac = useIsMac();
 
   const preloadAvatar = useCallback(() => {
@@ -183,8 +184,8 @@ function ProjectRow({
     setDeleteError(null);
     try {
       await onDeleteProject(project.id);
-    } catch {
-      setDeleteError("Delete failed.");
+    } catch (error) {
+      setDeleteError(errorMessage(error, "Delete failed."));
     } finally {
       setDeleting(false);
       setConfirmingDelete(false);

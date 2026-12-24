@@ -4,6 +4,7 @@ import { ClerkProvider } from "@clerk/nextjs";
 import { useTheme } from "next-themes";
 import { ThemeProvider } from "next-themes";
 
+import { isLocalAuth } from "@/lib/auth/mode";
 import { clientEnv } from "@/lib/env/client";
 
 const SHARED = {
@@ -70,6 +71,11 @@ function ThemedClerkProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** No hosted auth in local single-user mode, so no ClerkProvider either. */
+const AuthProvider = isLocalAuth
+  ? ({ children }: { children: React.ReactNode }) => <>{children}</>
+  : ThemedClerkProvider;
+
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <ThemeProvider
@@ -79,7 +85,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
       disableTransitionOnChange
       storageKey="rx-theme"
     >
-      <ThemedClerkProvider>{children}</ThemedClerkProvider>
+      <AuthProvider>{children}</AuthProvider>
     </ThemeProvider>
   );
 }

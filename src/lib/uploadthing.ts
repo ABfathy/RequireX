@@ -8,6 +8,8 @@ import { z } from "zod";
 
 import { serverEnv } from "@/lib/env/server";
 import { requireInternalAuth } from "@/server/auth";
+import { requireSessionAccess } from "@/server/auth/access";
+import { toPublicError } from "@/server/errors";
 import { persistFileAsset } from "@/server/services/assets";
 import {
   detectSourceType,
@@ -20,6 +22,19 @@ const f = createUploadthing();
 export const utapi = new UTApi({
   token: serverEnv.UPLOADTHING_TOKEN,
 });
+
+/**
+ * Auth + ownership for every upload route. Errors are rethrown as
+ * UploadThingError so the client sees a readable message.
+ */
+async function authorizeUpload(sessionId: string) {
+  try {
+    const auth = await requireInternalAuth();
+    await requireSessionAccess(sessionId, auth.clerkUserId);
+  } catch (error) {
+    throw new UploadThingError(toPublicError(error).message);
+  }
+}
 
 const sessionInput = z.object({
   sessionId: z.string().min(1),
@@ -36,7 +51,7 @@ function assertAcceptedFiles(
 
   if (unsupportedFile) {
     throw new UploadThingError(
-      `${routeSlug} does not accept ${unsupportedFile.type} (${unsupportedFile.name})`,
+      `"${unsupportedFile.name}" is not a supported file type (${unsupportedFile.type || "unknown"}). Upload images, PDFs, or audio.`,
     );
   }
 }
@@ -47,7 +62,7 @@ export const uploadRouter = {
   })
     .input(sessionInput)
     .middleware(async ({ input }) => {
-      await requireInternalAuth();
+      await authorizeUpload(input.sessionId);
       return {
         sessionId: input.sessionId,
         displayLabel: input.displayLabel,
@@ -77,7 +92,7 @@ export const uploadRouter = {
   })
     .input(sessionInput)
     .middleware(async ({ input, files }) => {
-      await requireInternalAuth();
+      await authorizeUpload(input.sessionId);
       assertAcceptedFiles("audioUploader", files, isAcceptedAudioType);
       return {
         sessionId: input.sessionId,
@@ -106,7 +121,7 @@ export const uploadRouter = {
   })
     .input(sessionInput)
     .middleware(async ({ input }) => {
-      await requireInternalAuth();
+      await authorizeUpload(input.sessionId);
       return {
         sessionId: input.sessionId,
         displayLabel: input.displayLabel,
@@ -137,7 +152,7 @@ export const uploadRouter = {
   })
     .input(sessionInput)
     .middleware(async ({ input, files }) => {
-      await requireInternalAuth();
+      await authorizeUpload(input.sessionId);
       assertAcceptedFiles("mixedUploader", files, isAcceptedSourceMimeType);
       return {
         sessionId: input.sessionId,

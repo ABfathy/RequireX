@@ -1,10 +1,12 @@
 import { auth, currentUser } from "@clerk/nextjs/server";
 
+import { isLocalAuth, LOCAL_USER } from "@/lib/auth/mode";
+
 export class InternalAuthorizationError extends Error {
   readonly status = 401;
   readonly code = "UNAUTHORIZED";
 
-  constructor(message = "Unauthorized") {
+  constructor(message = "You need to sign in to do that.") {
     super(message);
     this.name = "InternalAuthorizationError";
   }
@@ -22,6 +24,10 @@ export type InternalActor = InternalAuthContext & {
 };
 
 export async function requireInternalAuth(): Promise<InternalAuthContext> {
+  if (isLocalAuth) {
+    return { clerkUserId: LOCAL_USER.id, clerkSessionId: null };
+  }
+
   const { isAuthenticated, sessionId, userId } = await auth();
 
   if (!isAuthenticated || !userId) {
@@ -36,6 +42,16 @@ export async function requireInternalAuth(): Promise<InternalAuthContext> {
 
 export async function requireInternalActor(): Promise<InternalActor> {
   const authContext = await requireInternalAuth();
+
+  if (isLocalAuth) {
+    return {
+      ...authContext,
+      email: LOCAL_USER.email,
+      name: LOCAL_USER.name,
+      imageUrl: LOCAL_USER.imageUrl,
+    };
+  }
+
   const user = await currentUser();
 
   if (!user) {

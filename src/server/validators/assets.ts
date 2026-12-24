@@ -23,6 +23,14 @@ export const ACCEPTED_PDF_TYPES = ["application/pdf"] as const;
 
 export const TEXT_MAX_CHARS = 500_000;
 
+/** Per-type upload limits (kept in sync with the UploadThing routes). */
+export const MAX_UPLOAD_BYTES = {
+  IMAGE: 8 * 1024 * 1024,
+  PDF: 32 * 1024 * 1024,
+  AUDIO: 128 * 1024 * 1024,
+} as const;
+export const MAX_FILES_PER_UPLOAD = 10;
+
 export const TextAssetInputSchema = z.object({
   textContent: z.string().min(1).max(TEXT_MAX_CHARS),
   displayLabel: z.string().max(200).optional(),
