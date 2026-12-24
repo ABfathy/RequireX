@@ -7,11 +7,9 @@
 
 <p align="center">Turn client calls, specs and chats into a requirements brief where every line links back to its source.</p>
 <p align="center"><sub>Started at the EUI Hackathon 2026.</sub></p>
-<p align="center"><a href="https://github.com/ABfathy/RequireX/actions/workflows/ci.yml"><img src="https://github.com/ABfathy/RequireX/actions/workflows/ci.yml/badge.svg" alt="CI"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a></p>
+<p align="center"><a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a></p>
 
 https://github.com/user-attachments/assets/e2c59a3b-ff27-46a4-88dc-0956c48bc615
-
-<p align="center"><sub>Full quality (1080p, 60 fps) on the <a href="https://github.com/ABfathy/RequireX/releases/tag/launch-film">Launch film release</a>.</sub></p>
 
 ## What it does
 
