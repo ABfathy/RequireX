@@ -108,6 +108,10 @@ one.
   shortly" message.
 - RequireX asks for JSON Schema output. If a model rejects `response_format`, it
   retries with plain JSON instructions. `AI_JSON_MODE` pins one mode.
+- Models answer without thinking first by default, because thinking can take
+  longer than the answer. The Thinking button in the chat bar turns it on, with a
+  limit, for slower but more careful results. Models that can't turn thinking off
+  get the same limit.
 - Audio sources need a model that accepts audio, and image sources need a vision
   model. Gemini handles both. On OpenRouter, set `AI_TRANSCRIPTION_MODEL` to a
   multimodal model.

@@ -22,8 +22,10 @@ import {
 import { useIsMobile } from "@/lib/hooks/use-is-mobile";
 import { useMounted } from "@/lib/hooks/use-mounted";
 import { usePersistentState } from "@/lib/hooks/use-persistent-state";
+import { useThinking } from "@/lib/hooks/use-thinking";
 import { diffLines, type LineDiffRow } from "@/lib/line-diff";
-import { StreamingBriefParser } from "@/lib/streaming-brief-parser";
+import { readBriefStream } from "@/lib/read-brief-stream";
+import { THINKING_HEADER } from "@/lib/thinking";
 import { useUploadThing } from "@/lib/uploadthing-client";
 
 import { CommandPalette } from "./command-palette";
@@ -188,107 +190,6 @@ function escapeHtml(s: string) {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-type SseEvent =
-  | { type: "start"; jobId?: string }
-  | { type: "token"; text: string }
-  | {
-      type: "complete";
-      snapshotId: string;
-      version: number;
-      documentType?: DocumentType;
-    }
-  | { type: "error"; code: string; message: string };
-
-const SMOOTH_CHAR_DELAY_MS = 5; // ~200 chars/sec — matches typical model generation speed
-const SMOOTH_RENDER_INTERVAL_MS = 16; // cap React re-renders at ~60fps
-
-const delay = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
-const shouldSmoothStream = () =>
-  typeof document === "undefined" || document.visibilityState === "visible";
-
-async function readSseStream(
-  body: ReadableStream<Uint8Array>,
-  onLines: (lines: DocLineData[]) => void,
-  onJobId?: (jobId: string) => void,
-): Promise<{
-  snapshotId: string;
-  version: number;
-  documentType?: DocumentType;
-}> {
-  const parser = new StreamingBriefParser();
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let buf = "";
-  let completeResult: {
-    snapshotId: string;
-    version: number;
-    documentType?: DocumentType;
-  } | null = null;
-  let lastRenderTime = 0;
-
-  const flushIfDue = () => {
-    const now = Date.now();
-    if (now - lastRenderTime >= SMOOTH_RENDER_INTERVAL_MS) {
-      lastRenderTime = now;
-      const snapshot = parser.getSnapshot();
-      if (snapshot.length > 0) onLines(snapshot);
-    }
-  };
-
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += decoder.decode(value, { stream: true });
-    const parts = buf.split("\n\n");
-    buf = parts.pop() ?? "";
-    for (const part of parts) {
-      if (!part.startsWith("data: ")) continue;
-      let evt: SseEvent;
-      try {
-        evt = JSON.parse(part.slice(6)) as SseEvent;
-      } catch {
-        continue; // ignore malformed/partial frames
-      }
-      if (evt.type === "start") {
-        if (evt.jobId) onJobId?.(evt.jobId);
-      } else if (evt.type === "token") {
-        if (!shouldSmoothStream()) {
-          parser.feed(evt.text);
-        } else {
-          for (const ch of evt.text) {
-            parser.feed(ch);
-            flushIfDue();
-
-            if (!shouldSmoothStream()) continue;
-            await delay(SMOOTH_CHAR_DELAY_MS);
-          }
-        }
-        // Ensure final state of this token is always rendered
-        const snapshot = parser.getSnapshot();
-        if (snapshot.length > 0) onLines(snapshot);
-      } else if (evt.type === "complete") {
-        completeResult = {
-          snapshotId: evt.snapshotId,
-          version: evt.version,
-          documentType: evt.documentType,
-        };
-      } else if (evt.type === "error") {
-        throw new Error(evt.message);
-      }
-    }
-  }
-
-  // Final flush for any trailing in-progress line
-  const snapshot = parser.getSnapshot();
-  if (snapshot.length > 0) onLines(snapshot);
-
-  if (!completeResult)
-    throw new Error(
-      "The connection closed before generation finished. Please try again.",
-    );
-  return completeResult;
-}
-
 function comparisonTabId(oldSnapshotId: string, newSnapshotId: string) {
   return `comparison-${oldSnapshotId}-${newSnapshotId}`;
 }
@@ -362,6 +263,7 @@ export function EditorShell({
   const [mobileRightOpen, setMobileRightOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
+  const [thinking] = useThinking();
   const [sidebarWidth, setSidebarWidth] = usePersistentState(
     SIDEBAR_STORAGE_KEY,
     SIDEBAR_DEFAULT,
@@ -888,7 +790,7 @@ export function EditorShell({
     const PHASE_LABELS = [
       "Collecting sources…",
       "Processing content…",
-      "Drafting brief…",
+      thinking ? "Thinking…" : "Drafting brief…",
     ];
     let phaseIdx = 0;
     const initialHeader = makeStreamingPhaseHeaderLines(PHASE_LABELS[0]!);
@@ -903,7 +805,10 @@ export function EditorShell({
     try {
       const res = await fetch("/api/generate", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          [THINKING_HEADER]: thinking ? "on" : "off",
+        },
         body: JSON.stringify({ sessionId }),
       });
 
@@ -935,9 +840,13 @@ export function EditorShell({
         res.headers.get("content-type")?.includes("text/event-stream") &&
         res.body
       ) {
-        const result = await readSseStream(res.body, onStreamLines, (jobId) => {
-          startJobPoll(jobId);
-        });
+        const result = await readBriefStream(
+          res.body,
+          onStreamLines,
+          (jobId) => {
+            startJobPoll(jobId);
+          },
+        );
         newSnapshotId = result.snapshotId;
       } else {
         clearInterval(phaseInterval);
@@ -971,6 +880,7 @@ export function EditorShell({
   }, [
     sessionId,
     generating,
+    thinking,
     router,
     loadRevisions,
     refreshSources,
@@ -987,7 +897,7 @@ export function EditorShell({
 
     const PHASE_LABELS = [
       "Collecting generated briefs…",
-      "Drafting finalized document…",
+      thinking ? "Thinking…" : "Drafting finalized document…",
     ];
     let phaseIdx = 0;
     const initialHeader = makeStreamingPhaseHeaderLines(PHASE_LABELS[0]!);
@@ -1004,7 +914,10 @@ export function EditorShell({
         `/api/sessions/${sessionId}/finalized-documents`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            [THINKING_HEADER]: thinking ? "on" : "off",
+          },
         },
       );
 
@@ -1040,7 +953,7 @@ export function EditorShell({
         res.headers.get("content-type")?.includes("text/event-stream") &&
         res.body
       ) {
-        const streamResult = await readSseStream(res.body, onStreamLines);
+        const streamResult = await readBriefStream(res.body, onStreamLines);
         result = {
           snapshotId: streamResult.snapshotId,
           version: streamResult.version,
@@ -1104,7 +1017,7 @@ export function EditorShell({
       clearInterval(phaseInterval);
       setFinalizing(false);
     }
-  }, [sessionId, finalizing, loadRevisions, router]);
+  }, [sessionId, finalizing, thinking, loadRevisions, router]);
 
   const handleSendMessage = useCallback(
     async (userMessage: string, selectionText?: string) => {
@@ -1125,7 +1038,10 @@ export function EditorShell({
       try {
         const res = await fetch("/api/revise", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            [THINKING_HEADER]: thinking ? "on" : "off",
+          },
           body: JSON.stringify({
             sessionId,
             snapshotId: currentSnapshotId,
@@ -1144,7 +1060,7 @@ export function EditorShell({
           res.headers.get("content-type")?.includes("text/event-stream") &&
           res.body
         ) {
-          const result = await readSseStream(res.body, setStreamingLines);
+          const result = await readBriefStream(res.body, setStreamingLines);
           newSnapshotId = result.snapshotId;
         } else {
           const result = (await res.json()) as {
@@ -1173,6 +1089,7 @@ export function EditorShell({
       currentDocumentType,
       revising,
       selectedReq,
+      thinking,
       loadRevisions,
       router,
     ],
@@ -1187,7 +1104,10 @@ export function EditorShell({
       try {
         const res = await fetch(`/api/sessions/${sessionId}/diagrams`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            [THINKING_HEADER]: thinking ? "on" : "off",
+          },
           body: JSON.stringify({
             snapshotId: currentSnapshotId,
             diagramType: selectedDiagramType,
@@ -1218,7 +1138,7 @@ export function EditorShell({
         setRevising(false);
       }
     },
-    [sessionId, currentSnapshotId, selectedDiagramType, revising],
+    [sessionId, currentSnapshotId, selectedDiagramType, revising, thinking],
   );
 
   const diagramActions = useMemo<DiagramActions | undefined>(() => {
@@ -1434,7 +1354,14 @@ export function EditorShell({
       try {
         const data = await apiJson<{ ok?: boolean; snapshotId?: string }>(
           `/api/sessions/${sessionId}/regenerate-from-feedback`,
-          jsonBody("POST", { snapshotId }),
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              [THINKING_HEADER]: thinking ? "on" : "off",
+            },
+            body: JSON.stringify({ snapshotId }),
+          },
           "Regeneration failed. Please try again.",
         );
         const newSnapshotId = data.snapshotId;
@@ -1462,7 +1389,7 @@ export function EditorShell({
         setRevising(false);
       }
     },
-    [sessionId, loadRevisions],
+    [sessionId, thinking, loadRevisions],
   );
 
   const handleOpenFeedbackTab = useCallback(

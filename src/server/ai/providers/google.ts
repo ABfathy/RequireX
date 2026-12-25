@@ -4,14 +4,18 @@ import { join } from "node:path";
 
 import {
   FinishReason as GoogleFinishReason,
+  type GenerateContentParameters,
   type GenerateContentResponse,
   GoogleGenAI,
+  type ThinkingConfig,
+  ThinkingLevel,
 } from "@google/genai";
 
 import { serverEnv } from "@/lib/env/server";
 import { type AIErrorKind, AIProviderError } from "@/server/errors";
 
 import type { AIConfig } from "../config";
+import { THINKING_TOKENS } from "../thinking";
 import type {
   AIMessage,
   AIProvider,
@@ -176,6 +180,19 @@ function classifyGoogleError(
   });
 }
 
+/** Gemini 2.5 takes a token budget; newer models take a named level. */
+function thinkingConfigFor(
+  model: string,
+  thinking: boolean,
+): ThinkingConfig | null {
+  if (thinking) {
+    return model.startsWith("gemini-2.5")
+      ? { thinkingBudget: THINKING_TOKENS }
+      : { thinkingLevel: ThinkingLevel.LOW };
+  }
+  return model.startsWith("gemini-2.5-flash") ? { thinkingBudget: 0 } : null;
+}
+
 export class GoogleProvider implements AIProvider {
   readonly name: "gemini" | "vertex";
   private readonly client: GoogleGenAI;
@@ -202,31 +219,69 @@ export class GoogleProvider implements AIProvider {
   }
 
   private params(request: StructuredRequest) {
+    const model = this.modelFor(request.task);
+    // These can't turn thinking off, so limit it instead.
+    const alwaysThinks = /^gemini-(2\.5-pro|3)/.test(model);
+    const thinking = alwaysThinks || (request.thinking ?? false);
+    const thinkingConfig = thinkingConfigFor(model, thinking);
     return {
-      model: this.modelFor(request.task),
+      model,
       contents: toContents(request.messages),
       config: {
         systemInstruction: request.system,
         temperature: request.temperature,
-        maxOutputTokens: request.maxOutputTokens,
+        maxOutputTokens:
+          request.maxOutputTokens + (thinking ? THINKING_TOKENS : 0),
         responseMimeType: "application/json",
         responseJsonSchema: request.schema,
+        ...(thinkingConfig ? { thinkingConfig } : {}),
       },
     };
   }
 
-  async generate(request: StructuredRequest): Promise<AIResponse> {
+  /** Call the API, dropping the thinking setting if the model rejects it. */
+  private async call<T>(
+    request: StructuredRequest,
+    send: (params: GenerateContentParameters) => Promise<T>,
+  ): Promise<T> {
     const params = this.params(request);
+    try {
+      return await send(params);
+    } catch (error) {
+      const failure = classifyGoogleError(error, this.name);
+      const { thinkingConfig, ...config } = params.config;
+      if (
+        !thinkingConfig ||
+        failure.details?.httpStatus !== 400 ||
+        !/thinking/i.test(failure.message)
+      ) {
+        throw failure;
+      }
+      console.warn({
+        scope: "ai.google",
+        message: "Model rejected the thinking setting; using its default.",
+        model: params.model,
+      });
+      return send({
+        ...params,
+        config: { ...config, maxOutputTokens: request.maxOutputTokens },
+      });
+    }
+  }
+
+  async generate(request: StructuredRequest): Promise<AIResponse> {
     let response: GenerateContentResponse;
     try {
-      response = await this.client.models.generateContent(params);
+      response = await this.call(request, (params) =>
+        this.client.models.generateContent(params),
+      );
     } catch (error) {
       throw classifyGoogleError(error, this.name);
     }
     return {
       text: response.text ?? "",
       provider: this.name,
-      model: params.model,
+      model: this.modelFor(request.task),
       ...finishInfo(response),
     };
   }
@@ -236,8 +291,8 @@ export class GoogleProvider implements AIProvider {
   ): AsyncGenerator<string, FinishInfo> {
     let last: GenerateContentResponse | null = null;
     try {
-      const stream = await this.client.models.generateContentStream(
-        this.params(request),
+      const stream = await this.call(request, (params) =>
+        this.client.models.generateContentStream(params),
       );
       for await (const chunk of stream) {
         last = chunk;

@@ -51,6 +51,7 @@ vi.mock("@/server/mermaid-validate", async () => {
   };
 });
 
+import { runWithThinking } from "@/server/ai/thinking";
 import {
   DiagramGenerationError,
   generateDiagram,
@@ -139,6 +140,19 @@ describe("generateDiagram", () => {
     expect(diagram.mermaidCode).toBe(VALID);
   });
 
+  it("thinks for the diagram but not for repairs", async () => {
+    mocks.generate
+      .mockResolvedValueOnce(response("not json"))
+      .mockResolvedValueOnce(response(payload(VALID)));
+
+    await runWithThinking(true, () => generateDiagram(input));
+
+    expect(mocks.generate.mock.calls.map(([sent]) => sent.thinking)).toEqual([
+      true,
+      false,
+    ]);
+  });
+
   it("repairs invalid JSON responses", async () => {
     mocks.generate
       .mockResolvedValueOnce(response("not json"))
@@ -189,6 +203,40 @@ describe("generateDiagram", () => {
     expect(repairText).toContain("Parse error on line 2");
     // The previous attempt is replayed as the model turn.
     expect(mocks.generate.mock.calls[1]![0].messages[1].role).toBe("model");
+  });
+
+  describe("with the real Mermaid parser", () => {
+    const HEAD =
+      "sequenceDiagram\nparticipant A as Client\nparticipant C-D as API";
+    const sequence = { ...input, diagramType: "SEQUENCE" as const };
+
+    beforeEach(async () => {
+      const actual = await vi.importActual<
+        typeof import("@/server/mermaid-validate")
+      >("@/server/mermaid-validate");
+      mocks.validateMermaid.mockImplementation(actual.validateMermaid);
+    });
+
+    it("fixes an invented sequence heading without another model call", async () => {
+      mocks.generate.mockResolvedValueOnce(
+        response(payload(`${HEAD}\nA->>C-D: Book\nrec Admin:\nC-D-->>A: Done`)),
+      );
+
+      const diagram = await generateDiagram(sequence);
+
+      expect(mocks.generate).toHaveBeenCalledTimes(1);
+      expect(diagram.mermaidCode).toBe(
+        `${HEAD}\nA->>C-D: Book\nNote over A,C-D: Admin\nC-D-->>A: Done`,
+      );
+    });
+
+    it("never rewrites a generated sequence that already parses", async () => {
+      const code = `${HEAD}\naccDescr {\nSteps covered:\nbooking\n}\nalt Free\n  A->>C-D: Book\nelse Busy:\n  C-D->>A: No\nend`;
+      mocks.generate.mockResolvedValueOnce(response(payload(code)));
+
+      const diagram = await generateDiagram(sequence);
+      expect(diagram.mermaidCode).toBe(code);
+    });
   });
 
   it("gives up with a typed error after the repair budget is spent", async () => {

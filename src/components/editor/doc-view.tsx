@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { DiagramsShell } from "@/components/editor/diagrams-shell";
 import { FeedbackTab } from "@/components/editor/feedback-tab";
+import { ThinkingToggle } from "@/components/editor/thinking-toggle";
 import { ToolsPopover } from "@/components/editor/tools-popover";
 import { Icons } from "@/components/icons";
 import { IconButton } from "@/components/ui/icon-button";
@@ -988,6 +989,7 @@ function ChatBar({
             >
               <Icons.Upload size={13} />
             </IconButton>
+            <ThinkingToggle disabled={!!readOnlyNotice} />
             <input
               ref={fileInputRef}
               type="file"

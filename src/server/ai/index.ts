@@ -1,6 +1,7 @@
 import { resolveAIConfig } from "./config";
 import { GoogleProvider } from "./providers/google";
 import { OpenAICompatibleProvider } from "./providers/openai-compatible";
+import { withThinkingFallback } from "./thinking";
 import type { AIProvider } from "./types";
 
 export type * from "./types";
@@ -15,10 +16,11 @@ export function getAIProvider(): AIProvider {
   if (cached) return cached;
 
   const config = resolveAIConfig();
-  cached =
+  cached = withThinkingFallback(
     config.provider === "gemini" || config.provider === "vertex"
       ? new GoogleProvider(config)
-      : new OpenAICompatibleProvider(config);
+      : new OpenAICompatibleProvider(config),
+  );
 
   console.info({
     scope: "ai",

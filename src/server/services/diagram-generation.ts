@@ -11,9 +11,10 @@
 import { Type } from "@google/genai";
 import { z } from "zod";
 
-import { normalizeMermaidCode } from "@/lib/mermaid";
+import { normalizeMermaidCode, repairSequenceHeadings } from "@/lib/mermaid";
 import { prisma } from "@/lib/prisma";
 import { type AIResponse, getAIProvider } from "@/server/ai";
+import { thinkingRequested } from "@/server/ai/thinking";
 import {
   inferDiagramType,
   summarizeMermaidError,
@@ -76,11 +77,13 @@ Diagram type: SEQUENCE DIAGRAM
 Syntax: Start with "sequenceDiagram"
 Rules:
 - Declare all actors with "participant" at the top
-- Use short participant IDs with aliases for display names when needed, for example: participant FE as Frontend
+- Use short participant IDs in every message. To show a longer name, put the ID first and the name after "as", for example: participant FE as Frontend
 - If a message or display label includes the standalone word "end", wrap that text in quotes or brackets to avoid Mermaid parser issues
 - Use ->> for requests, -->> for responses
 - Use "activate/deactivate" around long-running operations
-- Use "loop" for retry/polling, "alt/else" for conditional branches
+- Use "loop" for retry/polling, "alt/else" for conditional branches, and close each one with its own "end" line
+- After the participants, every line must be a message, "activate/deactivate", a "Note over", or a line that opens, splits or closes a "loop"/"alt" block
+- To introduce a new phase, write a note, for example: Note over FE,API: Admin reviews the request
 - Identify actors from requirements: user, frontend, backend, services, databases, third-parties
 - Maximum 15 messages`,
 
@@ -420,7 +423,19 @@ async function requestDiagram(
     schemaName: "mermaid_diagram",
     temperature: repair ? 0.2 : 0.4,
     maxOutputTokens: DIAGRAM_MAX_OUTPUT_TOKENS,
+    // Repairs are small, mechanical fixes that don't need it.
+    thinking: !repair && thinkingRequested(),
   });
+}
+
+/** Fix a known model mistake locally when that avoids another model call. */
+async function repairLocally(diagramType: DiagramType, mermaidCode: string) {
+  if (diagramType !== "SEQUENCE") return mermaidCode;
+  if ((await validateMermaid(mermaidCode)).ok) return mermaidCode;
+
+  const repaired = repairSequenceHeadings(mermaidCode);
+  if (repaired === mermaidCode) return mermaidCode;
+  return (await validateMermaid(repaired)).ok ? repaired : mermaidCode;
 }
 
 /**
@@ -449,6 +464,7 @@ async function produceValidDiagram(input: {
     let parsed: DiagramOutput | null = null;
     try {
       parsed = parseDiagramResponse(response, attempt);
+      parsed.mermaidCode = await repairLocally(diagramType, parsed.mermaidCode);
       await assertValidDiagram(diagramType, parsed.mermaidCode, attempt);
       return parsed;
     } catch (error) {
