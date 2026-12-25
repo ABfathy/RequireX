@@ -14,7 +14,7 @@ export const GET = apiRoute<Ctx>(
     const auth = await requireInternalAuth();
     const { sessionId } = await params;
     await requireSessionAccess(sessionId, auth.clerkUserId);
-    const snapshotId = req.nextUrl.searchParams.get("snapshotId");
+    const snapshotId = new URL(req.url).searchParams.get("snapshotId");
 
     if (!snapshotId) {
       throw new BadRequestError("snapshotId query parameter is required.");

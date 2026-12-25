@@ -10,7 +10,7 @@
  * can be matched to the server log line.
  */
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import type { z } from "zod";
 
 import { THINKING_HEADER } from "@/lib/thinking";
@@ -63,17 +63,13 @@ export function errorResponse(
 
 export function apiRoute<Ctx = unknown>(
   scope: string,
-  handler: (request: NextRequest, context: Ctx) => Promise<Response>,
+  handler: (request: Request, context: Ctx) => Promise<Response>,
   options: { fallbackMessage?: string } = {},
 ) {
   return async (request: Request, context: Ctx): Promise<Response> => {
     try {
-      const nextRequest =
-        request instanceof NextRequest ? request : new NextRequest(request);
-      const thinking = nextRequest.headers.get(THINKING_HEADER) === "on";
-      return await runWithThinking(thinking, () =>
-        handler(nextRequest, context),
-      );
+      const thinking = request.headers.get(THINKING_HEADER) === "on";
+      return await runWithThinking(thinking, () => handler(request, context));
     } catch (error) {
       return errorResponse(scope, error, options.fallbackMessage);
     }

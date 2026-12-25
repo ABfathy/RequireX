@@ -60,8 +60,7 @@ BRIEF_GENERATION_ASYNC=1 docker compose --profile inngest up --build
 
 ## Local development
 
-Use Node 22 and pnpm 10. Node 26 breaks the API routes right now ("Failed to
-parse URL from [object Request]").
+Use Node 22 or newer (tested on 22 and 26) and pnpm 10.
 
 ```bash
 pnpm install
