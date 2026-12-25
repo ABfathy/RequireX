@@ -51,6 +51,7 @@ vi.mock("@/server/mermaid-validate", async () => {
   };
 });
 
+import { runWithThinking } from "@/server/ai/thinking";
 import {
   DiagramGenerationError,
   generateDiagram,
@@ -137,6 +138,19 @@ describe("generateDiagram", () => {
 
     const diagram = await generateDiagram(input);
     expect(diagram.mermaidCode).toBe(VALID);
+  });
+
+  it("thinks for the diagram but not for repairs", async () => {
+    mocks.generate
+      .mockResolvedValueOnce(response("not json"))
+      .mockResolvedValueOnce(response(payload(VALID)));
+
+    await runWithThinking(true, () => generateDiagram(input));
+
+    expect(mocks.generate.mock.calls.map(([sent]) => sent.thinking)).toEqual([
+      true,
+      false,
+    ]);
   });
 
   it("repairs invalid JSON responses", async () => {

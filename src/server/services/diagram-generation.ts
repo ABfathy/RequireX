@@ -14,6 +14,7 @@ import { z } from "zod";
 import { normalizeMermaidCode, repairSequenceHeadings } from "@/lib/mermaid";
 import { prisma } from "@/lib/prisma";
 import { type AIResponse, getAIProvider } from "@/server/ai";
+import { thinkingRequested } from "@/server/ai/thinking";
 import {
   inferDiagramType,
   summarizeMermaidError,
@@ -422,6 +423,8 @@ async function requestDiagram(
     schemaName: "mermaid_diagram",
     temperature: repair ? 0.2 : 0.4,
     maxOutputTokens: DIAGRAM_MAX_OUTPUT_TOKENS,
+    // Repairs are small, mechanical fixes that don't need it.
+    thinking: !repair && thinkingRequested(),
   });
 }
 

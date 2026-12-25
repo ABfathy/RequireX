@@ -61,6 +61,13 @@ Ollama, LM Studio, vLLM and others). The provider comes from whichever key is se
 in the env (see `env.example`). Structured output uses JSON Schema when the model
 supports it and falls back to plain JSON instructions when it doesn't.
 
+The Thinking button in the chat bar lets the model think before it answers. The
+client sends the choice in the `x-thinking` header, `apiRoute` makes it available
+to the services for that request, and each provider translates it
+(`src/server/ai/thinking.ts`). Thinking gets its own output tokens on top of the
+answer's limit. If the model still returns nothing, the call is repeated once with
+thinking off.
+
 ## Workspace flow
 
 1. `requireInternalAuth()` resolves the Clerk user, or the local user.

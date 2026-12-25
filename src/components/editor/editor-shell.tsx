@@ -22,8 +22,10 @@ import {
 import { useIsMobile } from "@/lib/hooks/use-is-mobile";
 import { useMounted } from "@/lib/hooks/use-mounted";
 import { usePersistentState } from "@/lib/hooks/use-persistent-state";
+import { useThinking } from "@/lib/hooks/use-thinking";
 import { diffLines, type LineDiffRow } from "@/lib/line-diff";
 import { readBriefStream } from "@/lib/read-brief-stream";
+import { THINKING_HEADER } from "@/lib/thinking";
 import { useUploadThing } from "@/lib/uploadthing-client";
 
 import { CommandPalette } from "./command-palette";
@@ -261,6 +263,7 @@ export function EditorShell({
   const [mobileRightOpen, setMobileRightOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [rightOpen, setRightOpen] = useState(true);
+  const [thinking] = useThinking();
   const [sidebarWidth, setSidebarWidth] = usePersistentState(
     SIDEBAR_STORAGE_KEY,
     SIDEBAR_DEFAULT,
@@ -787,7 +790,7 @@ export function EditorShell({
     const PHASE_LABELS = [
       "Collecting sources…",
       "Processing content…",
-      "Drafting brief…",
+      thinking ? "Thinking…" : "Drafting brief…",
     ];
     let phaseIdx = 0;
     const initialHeader = makeStreamingPhaseHeaderLines(PHASE_LABELS[0]!);
@@ -802,7 +805,10 @@ export function EditorShell({
     try {
       const res = await fetch("/api/generate", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          [THINKING_HEADER]: thinking ? "on" : "off",
+        },
         body: JSON.stringify({ sessionId }),
       });
 
@@ -874,6 +880,7 @@ export function EditorShell({
   }, [
     sessionId,
     generating,
+    thinking,
     router,
     loadRevisions,
     refreshSources,
@@ -890,7 +897,7 @@ export function EditorShell({
 
     const PHASE_LABELS = [
       "Collecting generated briefs…",
-      "Drafting finalized document…",
+      thinking ? "Thinking…" : "Drafting finalized document…",
     ];
     let phaseIdx = 0;
     const initialHeader = makeStreamingPhaseHeaderLines(PHASE_LABELS[0]!);
@@ -907,7 +914,10 @@ export function EditorShell({
         `/api/sessions/${sessionId}/finalized-documents`,
         {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            [THINKING_HEADER]: thinking ? "on" : "off",
+          },
         },
       );
 
@@ -1007,7 +1017,7 @@ export function EditorShell({
       clearInterval(phaseInterval);
       setFinalizing(false);
     }
-  }, [sessionId, finalizing, loadRevisions, router]);
+  }, [sessionId, finalizing, thinking, loadRevisions, router]);
 
   const handleSendMessage = useCallback(
     async (userMessage: string, selectionText?: string) => {
@@ -1028,7 +1038,10 @@ export function EditorShell({
       try {
         const res = await fetch("/api/revise", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            [THINKING_HEADER]: thinking ? "on" : "off",
+          },
           body: JSON.stringify({
             sessionId,
             snapshotId: currentSnapshotId,
@@ -1076,6 +1089,7 @@ export function EditorShell({
       currentDocumentType,
       revising,
       selectedReq,
+      thinking,
       loadRevisions,
       router,
     ],
@@ -1090,7 +1104,10 @@ export function EditorShell({
       try {
         const res = await fetch(`/api/sessions/${sessionId}/diagrams`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            [THINKING_HEADER]: thinking ? "on" : "off",
+          },
           body: JSON.stringify({
             snapshotId: currentSnapshotId,
             diagramType: selectedDiagramType,
@@ -1121,7 +1138,7 @@ export function EditorShell({
         setRevising(false);
       }
     },
-    [sessionId, currentSnapshotId, selectedDiagramType, revising],
+    [sessionId, currentSnapshotId, selectedDiagramType, revising, thinking],
   );
 
   const diagramActions = useMemo<DiagramActions | undefined>(() => {
@@ -1337,7 +1354,14 @@ export function EditorShell({
       try {
         const data = await apiJson<{ ok?: boolean; snapshotId?: string }>(
           `/api/sessions/${sessionId}/regenerate-from-feedback`,
-          jsonBody("POST", { snapshotId }),
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              [THINKING_HEADER]: thinking ? "on" : "off",
+            },
+            body: JSON.stringify({ snapshotId }),
+          },
           "Regeneration failed. Please try again.",
         );
         const newSnapshotId = data.snapshotId;
@@ -1365,7 +1389,7 @@ export function EditorShell({
         setRevising(false);
       }
     },
-    [sessionId, loadRevisions],
+    [sessionId, thinking, loadRevisions],
   );
 
   const handleOpenFeedbackTab = useCallback(

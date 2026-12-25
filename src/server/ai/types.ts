@@ -34,7 +34,10 @@ export type StructuredRequest = {
   /** Short identifier used as the json_schema name for OpenAI-style APIs. */
   schemaName: string;
   temperature: number;
+  /** Limit for the answer itself; room for thinking is added on top. */
   maxOutputTokens: number;
+  /** Let the model think first: slower but more careful. Off by default. */
+  thinking?: boolean;
 };
 
 export type FinishReason = "stop" | "length" | "safety" | "other";

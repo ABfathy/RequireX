@@ -9,11 +9,6 @@ export type AIConfig = {
   timeoutMs: number;
   /** OpenAI-compatible providers only. */
   jsonMode: "schema" | "object" | "prompt";
-  /**
-   * Let models think before answering. Off by default: hidden reasoning takes
-   * far longer than the answer and can use up the whole output token budget.
-   */
-  reasoning: boolean;
   baseUrl?: string;
   apiKey?: string;
   /** Vertex only. */
@@ -75,7 +70,6 @@ export function resolveAIConfig(env: ServerEnv = serverEnv): AIConfig {
     models,
     timeoutMs: env.AI_TIMEOUT_MS ?? DEFAULT_TIMEOUT_MS,
     jsonMode: env.AI_JSON_MODE ?? "schema",
-    reasoning: env.AI_REASONING === "on",
   } as const;
 
   const missing = (what: string) =>

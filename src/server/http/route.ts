@@ -13,6 +13,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import type { z } from "zod";
 
+import { THINKING_HEADER } from "@/lib/thinking";
+import { runWithThinking } from "@/server/ai/thinking";
 import { BadRequestError, logError, toPublicError } from "@/server/errors";
 
 export type ApiErrorBody = {
@@ -68,7 +70,10 @@ export function apiRoute<Ctx = unknown>(
     try {
       const nextRequest =
         request instanceof NextRequest ? request : new NextRequest(request);
-      return await handler(nextRequest, context);
+      const thinking = nextRequest.headers.get(THINKING_HEADER) === "on";
+      return await runWithThinking(thinking, () =>
+        handler(nextRequest, context),
+      );
     } catch (error) {
       return errorResponse(scope, error, options.fallbackMessage);
     }

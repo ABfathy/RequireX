@@ -15,6 +15,7 @@ import {
   getAIProvider,
   type StructuredRequest,
 } from "@/server/ai";
+import { thinkingRequested } from "@/server/ai/thinking";
 import { AIProviderError, AppError } from "@/server/errors";
 import { readFileFromUrl } from "@/server/storage";
 import {
@@ -752,6 +753,7 @@ function briefRequest(
     schemaName: "requirements_brief",
     temperature: task === "brief" ? 0.2 : 0.3,
     maxOutputTokens: STRUCTURED_OUTPUT_MAX_TOKENS,
+    thinking: thinkingRequested(),
   };
 }
 
@@ -764,6 +766,7 @@ function finalizedRequest(text: string, system: string): StructuredRequest {
     schemaName: "finalized_document",
     temperature: 0.2,
     maxOutputTokens: STRUCTURED_OUTPUT_MAX_TOKENS,
+    thinking: thinkingRequested(),
   };
 }
 

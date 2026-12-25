@@ -11,13 +11,15 @@
  * "prompt" mode. The schema is always also described in the system prompt,
  * and callers validate the output with Zod regardless.
  *
- * On OpenRouter, reasoning is turned off unless AI_REASONING=on. Models that
- * require it reject that, and the call is retried with reasoning left on.
+ * Thinking is controlled with OpenRouter's `reasoning` or OpenAI's
+ * `reasoning_effort`. A model that can't turn it off is asked again with a
+ * limit, and a model that can't think is asked again without the setting.
  */
 
 import { type AIErrorKind, AIProviderError } from "@/server/errors";
 
 import type { AIConfig } from "../config";
+import { THINKING_TOKENS } from "../thinking";
 import type {
   AIJsonSchema,
   AIMessage,
@@ -208,12 +210,20 @@ function isResponseFormatRejection(status: number, message: string) {
   );
 }
 
-/** e.g. "Reasoning is mandatory for this endpoint and cannot be disabled." */
-function isReasoningRejection(status: number, message: string) {
-  return (
-    status === 400 &&
-    /\breasoning\b.*\b(mandatory|required|disabled?)\b/i.test(message)
-  );
+/**
+ * Turning thinking off fails with "Reasoning is mandatory for this endpoint and
+ * cannot be disabled." Turning it on can fail because the model can't think or
+ * because the added room exceeds its output limit; wording varies by server.
+ */
+function isThinkingRejection(
+  status: number,
+  message: string,
+  thinking: boolean,
+) {
+  if (status !== 400) return false;
+  return thinking
+    ? /reasoning|thinking|max_tokens|max_completion_tokens/i.test(message)
+    : /\breasoning\b.*\b(mandatory|required|disabled?)\b/i.test(message);
 }
 
 async function readErrorMessage(response: Response) {
@@ -239,11 +249,24 @@ export class OpenAICompatibleProvider implements AIProvider {
     return this.config.models[task];
   }
 
+  /** How this server is told to think or not, if it has a setting for it. */
+  private thinkingParams(thinking: boolean) {
+    if (this.name === "openrouter") {
+      return {
+        reasoning: thinking
+          ? { max_tokens: THINKING_TOKENS }
+          : { enabled: false },
+      };
+    }
+    return thinking ? { reasoning_effort: "low" } : null;
+  }
+
   private body(
     request: StructuredRequest,
     mode: JsonMode,
     stream: boolean,
-    disableReasoning: boolean,
+    thinking: boolean,
+    thinkingParams: Record<string, unknown> | null,
   ) {
     const body: Record<string, unknown> = {
       model: this.modelFor(request.task),
@@ -252,11 +275,11 @@ export class OpenAICompatibleProvider implements AIProvider {
         request.messages,
       ),
       temperature: request.temperature,
-      max_tokens: request.maxOutputTokens,
+      max_tokens: request.maxOutputTokens + (thinking ? THINKING_TOKENS : 0),
       stream,
+      ...thinkingParams,
     };
     if (stream) body.stream_options = { include_usage: true };
-    if (disableReasoning) body.reasoning = { enabled: false };
     if (mode === "schema") {
       body.response_format = {
         type: "json_schema",
@@ -308,13 +331,14 @@ export class OpenAICompatibleProvider implements AIProvider {
   /** POST, relaxing whichever optional setting the model rejects. */
   private async request(request: StructuredRequest, stream: boolean) {
     let mode = this.config.jsonMode;
-    // `reasoning` is an OpenRouter parameter; other servers may reject it.
-    let disableReasoning = this.name === "openrouter" && !this.config.reasoning;
+    let thinking = request.thinking ?? false;
+    let thinkingParams: Record<string, unknown> | null =
+      this.thinkingParams(thinking);
 
-    // Each retry drops one setting, so this makes at most three requests.
+    // Each retry relaxes one setting, so this makes at most four requests.
     while (true) {
       const response = await this.post(
-        this.body(request, mode, stream, disableReasoning),
+        this.body(request, mode, stream, thinking, thinkingParams),
       );
       if (response.ok) return response;
 
@@ -331,16 +355,18 @@ export class OpenAICompatibleProvider implements AIProvider {
         });
         mode = "prompt";
       } else if (
-        disableReasoning &&
-        isReasoningRejection(response.status, message)
+        thinkingParams &&
+        isThinkingRejection(response.status, message, thinking)
       ) {
         console.warn({
           scope: "ai.openai-compatible",
-          message:
-            "Model can't disable reasoning; retrying with it on. Pick a model with optional reasoning for faster responses.",
+          message: thinking
+            ? "Model rejected the thinking setting; retrying without it."
+            : "Model can't turn thinking off; retrying with a limit on it.",
           model: this.modelFor(request.task),
         });
-        disableReasoning = false;
+        thinking = !thinking;
+        thinkingParams = thinking ? this.thinkingParams(true) : null;
       } else {
         throw classify(this.name, response.status, message);
       }
