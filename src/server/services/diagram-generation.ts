@@ -76,7 +76,7 @@ Diagram type: SEQUENCE DIAGRAM
 Syntax: Start with "sequenceDiagram"
 Rules:
 - Declare all actors with "participant" at the top
-- Use short participant IDs with aliases for display names when needed, for example: participant FE as Frontend
+- Use short participant IDs in every message. To show a longer name, put the ID first and the name after "as", for example: participant FE as Frontend
 - If a message or display label includes the standalone word "end", wrap that text in quotes or brackets to avoid Mermaid parser issues
 - Use ->> for requests, -->> for responses
 - Use "activate/deactivate" around long-running operations
